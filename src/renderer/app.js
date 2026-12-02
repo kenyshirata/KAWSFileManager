@@ -31,6 +31,7 @@ const ICONS = {
   account: '<svg viewBox="0 0 24 24"><path d="M14 2a6 6 0 0 1 1.3 11.9L14 15.2V17h-2v2h-2v2l-1 1H4a1 1 0 0 1-1-1v-3.6l6.6-6.6A6 6 0 0 1 14 2zm2 3.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z"/></svg>',
   up: '<svg viewBox="0 0 24 24"><path d="M12 4l6 6h-4v9h-4v-9H6z"/></svg>',
   down: '<svg viewBox="0 0 24 24"><path d="M12 20l-6-6h4V5h4v9h4z"/></svg>',
+  search: '<svg viewBox="0 0 24 24"><path d="M10.5 3a7.5 7.5 0 0 1 6.03 11.97l4.25 4.25-1.56 1.56-4.25-4.25A7.5 7.5 0 1 1 10.5 3zm0 2.2a5.3 5.3 0 1 0 0 10.6 5.3 5.3 0 0 0 0-10.6z"/></svg>',
 };
 const icon = (name, cls = name) => el('span', { class: `icon ${cls}`, html: ICONS[name] });
 
@@ -58,6 +59,7 @@ const formatDate = (iso) => (iso ? new Date(iso).toLocaleString(I18n.locale()) :
 const formatNum = (n) => Number(n || 0).toLocaleString(I18n.locale());
 
 function toast(message, type = 'info', timeout = 4500) {
+  logEvent(type, message);
   const n = el('div', { class: `toast ${type}` }, message);
   $('#toast-root').append(n);
   setTimeout(() => n.remove(), timeout);
@@ -700,19 +702,22 @@ function navigate(prefix) {
 const RENDER_THROTTLE_MS = 700;
 let lastAutoRender = 0;
 
-async function loadObjects(append = false) {
+// all = buscar todas as páginas (padrão ao abrir/atualizar; também ao retomar).
+async function loadObjects(append = false, all = !append) {
   if (!state.bucket) return renderObjects();
   if (append && (state.loading || !state.nextToken)) return;
   const seq = ++loadSeq;
   const { name } = state.bucket;
   state.loading = true;
-  state.autoLoading = !append;
+  state.autoLoading = all;
   state.error = null;
   if (!append) {
     state.folders = [];
     state.files = [];
     state.nextToken = null;
+    clearDetailCache();
   }
+  listTaskStart(append);
   renderObjects();
   let token = append ? state.nextToken : null;
   try {
@@ -722,6 +727,7 @@ async function loadObjects(append = false) {
       state.folders = state.folders.concat(r.folders);
       state.files = state.files.concat(r.files);
       state.nextToken = token = r.nextToken;
+      listTaskPage();
       if (!token || !state.autoLoading) break;
       const now = performance.now();
       if (now - lastAutoRender > RENDER_THROTTLE_MS) {
@@ -733,11 +739,13 @@ async function loadObjects(append = false) {
     }
   } catch (err) {
     if (seq !== loadSeq) return;
+    listTaskEnd('error', err.message);
     // erro depois de já ter itens: mantém o que veio e avisa
     if (state.files.length || state.folders.length) toast(t('Carregamento interrompido: {error}', { error: err.message }), 'error');
     else state.error = err.message;
   } finally {
     if (seq === loadSeq) {
+      listTaskEnd(state.nextToken ? 'stopped' : 'done');
       state.loading = false;
       state.autoLoading = false;
       renderObjects();
@@ -746,14 +754,23 @@ async function loadObjects(append = false) {
   }
 }
 
-function stopLoading() {
-  if (!state.autoLoading) return;
+// silent: cancelamento pelo painel de tarefas (sem aviso)
+function stopLoading(silent = false) {
+  if (!state.loading) return;
   loadSeq++; // descarta a página em andamento; nextToken continua válido
   state.loading = false;
   state.autoLoading = false;
+  listTaskEnd(silent ? 'canceled' : 'stopped');
   renderObjects();
+  if (silent) return;
   const n = state.files.length + state.folders.length;
   toast(t('Carregamento parado em {n} itens. Role até o fim para carregar mais.', { n: formatNum(n) }), 'info', 4000);
+}
+
+// retoma a busca de todas as páginas a partir de onde parou
+function resumeLoading() {
+  if (!state.bucket || state.loading || !state.nextToken) return;
+  loadObjects(true, true);
 }
 
 function renderLoadProgress() {
@@ -858,13 +875,13 @@ const VIRTUAL = { list: [], rowH: 0, start: -1, end: -1 };
 const OVERSCAN = 30;
 
 function spacerRow(h) {
-  return el('tr', { class: 'spacer', 'aria-hidden': 'true' }, el('td', { colspan: 5, style: `height:${h}px` }));
+  return el('tr', { class: 'spacer', 'aria-hidden': 'true' }, el('td', { colspan: 6, style: `height:${h}px` }));
 }
 
 function parentRow() {
   return el('tr', { ondblclick: goUp },
     el('td'),
-    el('td', { colspan: 4 }, el('span', { class: 'name-cell' }, icon('folder'), el('span', { class: 'label' }, '..'))));
+    el('td', { colspan: 5 }, el('span', { class: 'name-cell' }, icon('folder'), el('span', { class: 'label' }, '..'))));
 }
 
 function renderVisibleRows(force = false) {
@@ -930,7 +947,8 @@ function renderRow(r) {
   el('td', { title: r.key }, el('span', { class: 'name-cell' }, icon(isFolder ? 'folder' : 'file'), el('span', { class: 'label' }, isFolder ? `${r.name}/` : r.name))),
   el('td', { class: 'num' }, isFolder ? '—' : formatSize(r.size)),
   el('td', { class: 'muted' }, isFolder ? '' : formatDate(r.lastModified)),
-  el('td', { class: 'muted' }, isFolder ? t('Pasta') : r.storageClass));
+  el('td', { class: 'muted' }, isFolder ? t('Pasta') : r.storageClass),
+  el('td', { class: 'c-fill' }));
   rowEls.set(r.key, { tr, cb });
   return tr;
 }
@@ -1003,6 +1021,7 @@ function updateChrome() {
   document.querySelectorAll('#actions [data-action]').forEach((b) => {
     b.disabled = !enable[b.dataset.action];
   });
+  panelOnSelection();
   $('#btn-up').disabled = !hasBucket || !state.prefix;
   $('#btn-refresh').disabled = !hasBucket;
   $('#btn-refresh').classList.toggle('busy', !!state.loading);
@@ -1170,22 +1189,7 @@ async function doProps(r = selectedRows()[0]) {
   if (!r || r.type !== 'file') return;
   try {
     const h = await api.s3.head(state.accountId, state.bucket.name, r.key);
-    const entries = [
-      [t('Chave'), h.key],
-      ['Bucket', h.bucket],
-      [t('Região'), h.region],
-      ['S3 URI', `s3://${h.bucket}/${h.key}`],
-      [t('Tamanho'), `${formatSize(h.size)} (${formatNum(h.size)} bytes)`],
-      ['Content-Type', h.contentType],
-      [t('Modificado'), formatDate(h.lastModified)],
-      ['ETag', h.etag],
-      [t('Classe'), h.storageClass],
-      ['Version ID', h.versionId],
-      [t('Criptografia'), h.serverSideEncryption],
-      ['Cache-Control', h.cacheControl],
-      ['Content-Encoding', h.contentEncoding],
-      ...Object.entries(h.metadata || {}).map(([k, v]) => [`x-amz-meta-${k}`, v]),
-    ].filter(([, v]) => v != null && v !== '');
+    const entries = propEntries(h);
     await modal({
       title: t('Propriedades'),
       width: 600,
@@ -1270,56 +1274,6 @@ function rowMenu(e, r) {
   ].filter(Boolean));
 }
 
-// ------------------------------------------------------------ transfers
-
-let transferRaf = 0;
-
-function openTransfers() {
-  $('#transfers').classList.remove('collapsed');
-}
-
-function onTransfer(t) {
-  state.transfers.set(t.id, t);
-  if (!transferRaf) {
-    transferRaf = requestAnimationFrame(() => {
-      transferRaf = 0;
-      renderTransfers();
-    });
-  }
-}
-
-const STATUS_LABEL = { queued: 'Na fila', running: '', done: 'Concluído', error: 'Erro', canceled: 'Cancelado' };
-const statusLabel = (s) => (STATUS_LABEL[s] ? t(STATUS_LABEL[s]) : '');
-
-function renderTransfers() {
-  const list = $('#transfer-list');
-  const items = [...state.transfers.values()].reverse();
-  const active = items.filter((t) => t.status === 'queued' || t.status === 'running').length;
-  $('#transfers-title').textContent = active
-    ? t('Transferências — {n} em andamento', { n: active })
-    : `${t('Transferências')}${items.length ? ` (${items.length})` : ''}`;
-  list.replaceChildren();
-  if (!items.length) {
-    list.append(el('div', { class: 'side-note' }, t('Nenhuma transferência.')));
-    return;
-  }
-  for (const tr of items.slice(0, 300)) {
-    const pct = tr.total ? Math.min(100, Math.round((tr.loaded / tr.total) * 100)) : tr.status === 'done' ? 100 : 0;
-    const status = tr.status === 'running' ? `${pct}% · ${formatSize(tr.loaded)}/${formatSize(tr.total)}` : statusLabel(tr.status);
-    const cancellable = tr.status === 'queued' || tr.status === 'running';
-    list.append(
-      el('div', { class: `transfer ${tr.status}`, title: tr.error || `s3://${tr.bucket}/${tr.key}` },
-        icon(tr.type === 'upload' ? 'up' : 'down', 'file'),
-        el('div', { class: 't-name' }, tr.name),
-        el('div', { class: 'bar' }, el('span', { style: `width:${pct}%` })),
-        el('div', { class: 't-status' }, tr.status === 'error' ? t('Erro') : status),
-        cancellable
-          ? el('button', { class: 'icon-btn', title: t('Cancelar'), onclick: () => api.cancelTransfer(tr.id) }, '×')
-          : el('span'))
-    );
-  }
-}
-
 // ------------------------------------------------------------ temas
 
 function themePreview(id) {
@@ -1345,30 +1299,8 @@ function renderThemeLabel() {
   $('#theme-label').textContent = t('Tema: {name}', { name: th ? t(th.label) : '' });
 }
 
-function chooseTheme() {
-  const grid = el('div', { class: 'theme-grid' });
-  const render = () => {
-    grid.replaceChildren(...Theme.list.map((th) => {
-      const active = Theme.get() === th.id;
-      return el('button', {
-        type: 'button',
-        class: `theme-card${active ? ' active' : ''}`,
-        'aria-pressed': String(active),
-        onclick: () => Theme.set(th.id).then(render, (err) => toast(err.message, 'error')),
-      },
-      themePreview(th.id),
-      el('div', { class: 'theme-name' }, t(th.label), active ? el('span', { class: 'check-mark' }, '✓') : null));
-    }));
-  };
-  render();
-  return modal({
-    title: t('Tema'),
-    width: 520,
-    body: el('div', {}, grid, el('div', { class: 'hint', style: 'margin-top:10px;color:var(--muted);font-size:11px' },
-      t('“Sistema” acompanha o modo claro/escuro do Windows. A escolha é salva automaticamente.'))),
-    actions: [{ label: t('Fechar'), primary: true, onClick: () => true }],
-  });
-}
+const chooseTheme = () => openSettings('appearance');
+const chooseLanguage = () => openSettings('language');
 
 // ------------------------------------------------------------ idiomas
 
@@ -1392,37 +1324,11 @@ function onLanguageChange() {
   renderAccounts();
   renderBuckets();
   renderObjects();
-  renderTransfers();
+  renderPanel();
   renderThemeLabel();
   renderLanguageLabel();
-}
-
-function chooseLanguage() {
-  const ids = ['system', ...I18n.languages.map((l) => l.id)];
-  const list = el('div', { class: 'lang-list', role: 'listbox' },
-    ids.map((id) => {
-      const active = I18n.pref() === id;
-      return el('button', {
-        type: 'button',
-        role: 'option',
-        class: `lang-option${active ? ' active' : ''}`,
-        'aria-selected': String(active),
-        onclick: async () => {
-          await setLanguage(id);
-          ctx.close(true);
-        },
-      },
-      el('span', { class: 'lang-name' }, languageName(id)),
-      active ? el('span', { class: 'check-mark' }, '✓') : null);
-    }));
-  let ctx;
-  return modal({
-    title: t('Idioma'),
-    width: 380,
-    body: list,
-    bind: (c) => (ctx = c),
-    actions: [{ label: t('Fechar'), primary: true, onClick: () => true }],
-  });
+  relabelResizers();
+  if (settingsView) settingsView.render();
 }
 
 // ------------------------------------------------------------ barra de menus
@@ -1431,8 +1337,6 @@ function chooseLanguage() {
 // "Atalhos de teclado" leem as mesmas definições.
 
 const winCmd = (cmd) => api.window.command(cmd).catch((err) => toast(err.message, 'error'));
-const transfersOpen = () => !$('#transfers').classList.contains('collapsed');
-const toggleTransfers = () => $('#transfers').classList.toggle('collapsed');
 const sidebarHidden = () => $('#app').classList.contains('no-sidebar');
 
 function toggleSidebar(force) {
@@ -1509,7 +1413,10 @@ function buildMenus() {
         { label: t('Atualizar lista de buckets'), disabled: !acc, onClick: loadBuckets },
         '-',
         { label: t('Barra lateral'), key: 'Ctrl+B', checked: !sidebarHidden(), onClick: () => toggleSidebar() },
-        { label: t('Painel de transferências'), key: 'Ctrl+J', checked: transfersOpen(), onClick: toggleTransfers },
+        { label: t('Painel inferior'), key: 'Ctrl+J', checked: panelVisible(), onClick: () => togglePanel() },
+        { label: t('Tarefas'), onClick: () => showPanelTab('tasks') },
+        { label: t('Log de eventos'), onClick: () => showPanelTab('log') },
+        { label: t('Restaurar largura das colunas'), onClick: resetColumns },
         '-',
         { label: t('Aumentar zoom'), key: 'Ctrl+=', keyLabel: 'Ctrl +', onClick: () => winCmd('zoomIn') },
         { label: t('Diminuir zoom'), key: 'Ctrl+-', keyLabel: 'Ctrl −', onClick: () => winCmd('zoomOut') },
@@ -1538,8 +1445,10 @@ function buildMenus() {
     {
       label: t('Configurações'),
       items: [
+        { label: t('Configurações…'), key: 'Ctrl+,', onClick: () => openSettings() },
+        '-',
+        { label: t('Tema…'), onClick: chooseTheme },
         { label: t('Idioma…'), onClick: chooseLanguage },
-        { label: t('Tema…'), key: 'Ctrl+,', onClick: chooseTheme },
         { section: t('Tema') },
         ...Theme.list.map((th) => ({
           label: t(th.label),
@@ -1828,20 +1737,7 @@ function renderUpdateDialog() {
   body.replaceChildren(...content.filter(Boolean));
 }
 
-async function showUpdateDialog(runCheck = true) {
-  if (updateState.dialogBody) return;
-  const body = el('div', { class: 'update-body' });
-  updateState.dialogBody = body;
-  try {
-    updateState.status = await api.update.status();
-  } catch {}
-  renderUpdateDialog();
-  if (runCheck && !['disabled', 'available', 'downloading', 'downloaded'].includes(updateState.status.state)) {
-    api.update.check().catch((err) => toast(err.message, 'error'));
-  }
-  await modal({ title: t('Atualizações'), width: 480, body, actions: [{ label: t('Fechar'), onClick: () => true }] });
-  updateState.dialogBody = null;
-}
+const showUpdateDialog = (runCheck = true) => openSettings('updates', runCheck);
 
 async function toggleAutoUpdate() {
   try {
@@ -1900,6 +1796,7 @@ function init() {
 
   document.querySelectorAll('th.sortable').forEach((th) =>
     th.addEventListener('click', () => {
+      if (document.body.classList.contains('resizing') || performance.now() - lastResizeEnd < 250) return;
       const key = th.dataset.sort;
       state.sort = { key, dir: state.sort.key === key ? -state.sort.dir : 1 };
       renderObjects();
@@ -1909,15 +1806,6 @@ function init() {
     state.selected.clear();
     if (e.target.checked) rows().forEach((r) => state.selected.add(r.key));
     refreshSelection();
-  });
-
-  $('#transfers-head').addEventListener('click', (e) => {
-    if (e.target.closest('#btn-clear-transfers')) return;
-    $('#transfers').classList.toggle('collapsed');
-  });
-  $('#btn-clear-transfers').addEventListener('click', () => {
-    for (const [id, t] of state.transfers) if (!['queued', 'running'].includes(t.status)) state.transfers.delete(id);
-    renderTransfers();
   });
 
   // área vazia da tabela: limpar seleção / menu de contexto
@@ -2022,7 +1910,8 @@ function init() {
   api.update.status().then(onUpdateStatus).catch(() => {});
 
   api.onTransfer(onTransfer);
-  renderTransfers();
+  initLayout();
+  initPanel();
   renderObjects();
   loadAccounts();
 }

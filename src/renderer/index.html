@@ -67,6 +67,7 @@
             <span class="lang-globe" aria-hidden="true">🌐</span><span id="language-label">Idioma</span>
           </button>
         </footer>
+        <div class="side-resizer" id="side-resizer" role="separator" aria-orientation="vertical"></div>
       </aside>
 
       <main class="content">
@@ -98,13 +99,22 @@
 
         <div class="table-wrap" id="drop-zone">
           <table class="objects">
+            <colgroup id="object-cols">
+              <col class="c-check" />
+              <col data-col="name" />
+              <col data-col="size" />
+              <col data-col="date" />
+              <col data-col="class" />
+              <col class="c-fill" />
+            </colgroup>
             <thead>
               <tr>
                 <th class="col-check"><input type="checkbox" id="check-all" /></th>
-                <th class="sortable" data-sort="name"><span data-i18n>Nome</span></th>
-                <th class="sortable col-size" data-sort="size"><span data-i18n>Tamanho</span></th>
-                <th class="sortable col-date" data-sort="lastModified"><span data-i18n>Modificado</span></th>
-                <th class="sortable col-class" data-sort="storageClass"><span data-i18n>Classe</span></th>
+                <th class="sortable" data-sort="name" data-col="name"><span data-i18n>Nome</span></th>
+                <th class="sortable num" data-sort="size" data-col="size"><span data-i18n>Tamanho</span></th>
+                <th class="sortable" data-sort="lastModified" data-col="date"><span data-i18n>Modificado</span></th>
+                <th class="sortable" data-sort="storageClass" data-col="class"><span data-i18n>Classe</span></th>
+                <th class="c-fill"></th>
               </tr>
             </thead>
             <tbody id="object-body"></tbody>
@@ -118,15 +128,10 @@
 
         <div class="statusbar" id="statusbar"></div>
 
-        <section class="transfers collapsed" id="transfers">
-          <header class="transfers-head" id="transfers-head">
-            <span id="transfers-title">Transferências</span>
-            <span class="head-actions">
-              <button class="btn ghost small" id="btn-clear-transfers" data-i18n>Limpar concluídas</button>
-              <span class="chevron">▾</span>
-            </span>
-          </header>
-          <div class="transfer-list" id="transfer-list"></div>
+        <div class="panel-splitter" id="panel-splitter" role="separator" aria-orientation="horizontal"></div>
+        <section class="bottom-panel" id="bottom-panel">
+          <div class="panel-tabs" id="panel-tabs" role="tablist"></div>
+          <div class="panel-body" id="panel-body"></div>
         </section>
       </main>
     </div>
@@ -135,6 +140,9 @@
     <div id="modal-root"></div>
     <div id="menu-root"></div>
     <div id="toast-root"></div>
+    <script src="layout.js"></script>
+    <script src="panel.js"></script>
+    <script src="settings-dialog.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

@@ -115,6 +115,10 @@ handle('s3:createFolder', (id, bucket, prefix, name) => s3.createFolder(id, buck
 handle('s3:delete', (id, bucket, items) => s3.deleteItems(id, bucket, items));
 handle('s3:rename', (id, bucket, key, newKey) => s3.renameObject(id, bucket, key, newKey));
 handle('s3:head', (id, bucket, key) => s3.headObject(id, bucket, key));
+handle('s3:acl', (id, bucket, key) => s3.getAcl(id, bucket, key));
+handle('s3:tags', (id, bucket, key) => s3.getTags(id, bucket, key));
+handle('s3:versions', (id, bucket, key) => s3.listVersions(id, bucket, key));
+handle('s3:preview', (id, bucket, key) => s3.preview(id, bucket, key));
 handle('s3:presign', (id, bucket, key, expires) => s3.presign(id, bucket, key, expires));
 handle('s3:upload', (id, bucket, prefix, paths) => s3.upload(id, bucket, prefix, paths));
 
@@ -148,6 +152,9 @@ handle('dialog:pickUpload', async (folders) => {
 handle('clipboard:write', (text) => clipboard.writeText(String(text)));
 handle('shell:showItem', (p) => shell.showItemInFolder(String(p)));
 handle('transfer:cancel', (id) => s3.cancelTransfer(id));
+handle('transfer:stop', (id) => s3.stopTransfer(id));
+handle('transfer:start', (id) => s3.startTransfer(id));
+handle('transfer:remove', (id) => s3.removeTransfer(id));
 
 // Tema/idioma: leitura síncrona para o renderer aplicar antes do primeiro paint.
 ipcMain.on('settings:getSync', (e) => {

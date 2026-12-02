@@ -26,6 +26,10 @@ contextBridge.exposeInMainWorld('api', {
     remove: (id, bucket, items) => call('s3:delete', id, bucket, items),
     rename: (id, bucket, key, newKey) => call('s3:rename', id, bucket, key, newKey),
     head: (id, bucket, key) => call('s3:head', id, bucket, key),
+    acl: (id, bucket, key) => call('s3:acl', id, bucket, key),
+    tags: (id, bucket, key) => call('s3:tags', id, bucket, key),
+    versions: (id, bucket, key) => call('s3:versions', id, bucket, key),
+    preview: (id, bucket, key) => call('s3:preview', id, bucket, key),
     presign: (id, bucket, key, expires) => call('s3:presign', id, bucket, key, expires),
     upload: (id, bucket, prefix, paths) => call('s3:upload', id, bucket, prefix, paths),
     download: (id, bucket, items, basePrefix) => call('s3:download', id, bucket, items, basePrefix),
@@ -56,6 +60,9 @@ contextBridge.exposeInMainWorld('api', {
   copy: (text) => call('clipboard:write', text),
   showItem: (p) => call('shell:showItem', p),
   cancelTransfer: (id) => call('transfer:cancel', id),
+  stopTransfer: (id) => call('transfer:stop', id),
+  startTransfer: (id) => call('transfer:start', id),
+  removeTransfer: (id) => call('transfer:remove', id),
   onTransfer: (cb) => {
     const h = (_e, payload) => cb(payload);
     ipcRenderer.on('transfer:update', h);

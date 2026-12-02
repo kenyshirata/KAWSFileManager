@@ -13,6 +13,9 @@ const {
   GetObjectCommand,
   CreateBucketCommand,
   DeleteBucketCommand,
+  GetObjectAclCommand,
+  GetObjectTaggingCommand,
+  ListObjectVersionsCommand,
 } = require('@aws-sdk/client-s3');
 const { Upload } = require('@aws-sdk/lib-storage');
 const { getSignedUrl } = require('@aws-sdk/s3-request-presigner');
@@ -297,8 +300,81 @@ async function headObject(accountId, bucket, key) {
     serverSideEncryption: r.ServerSideEncryption,
     cacheControl: r.CacheControl,
     contentEncoding: r.ContentEncoding,
+    contentDisposition: r.ContentDisposition,
+    contentLanguage: r.ContentLanguage,
+    expires: r.ExpiresString || (r.Expires ? new Date(r.Expires).toUTCString() : undefined),
+    websiteRedirectLocation: r.WebsiteRedirectLocation,
+    sseKmsKeyId: r.SSEKMSKeyId,
     metadata: r.Metadata || {},
   };
+}
+
+// ---------------------------------------------------------------- detalhes do objeto
+
+async function getAcl(accountId, bucket, key) {
+  const c = await bucketClient(accountId, bucket);
+  const r = await c.send(new GetObjectAclCommand({ Bucket: bucket, Key: key }));
+  return {
+    owner: (r.Owner && (r.Owner.DisplayName || r.Owner.ID)) || '',
+    grants: (r.Grants || []).map((g) => {
+      const ge = g.Grantee || {};
+      return {
+        type: ge.Type || '',
+        grantee: ge.DisplayName || ge.EmailAddress || ge.ID || '',
+        uri: ge.URI || '',
+        permission: g.Permission || '',
+      };
+    }),
+  };
+}
+
+async function getTags(accountId, bucket, key) {
+  const c = await bucketClient(accountId, bucket);
+  const r = await c.send(new GetObjectTaggingCommand({ Bucket: bucket, Key: key }));
+  return (r.TagSet || []).map((x) => ({ key: x.Key, value: x.Value }));
+}
+
+async function listVersions(accountId, bucket, key) {
+  const c = await bucketClient(accountId, bucket);
+  const r = await c.send(new ListObjectVersionsCommand({ Bucket: bucket, Prefix: key, MaxKeys: 300 }));
+  const iso = (d) => (d ? new Date(d).toISOString() : null);
+  const list = [
+    ...(r.Versions || []).filter((v) => v.Key === key).map((v) => ({
+      versionId: v.VersionId, isLatest: !!v.IsLatest, lastModified: iso(v.LastModified),
+      size: v.Size || 0, storageClass: v.StorageClass || 'STANDARD', deleteMarker: false,
+    })),
+    ...(r.DeleteMarkers || []).filter((v) => v.Key === key).map((v) => ({
+      versionId: v.VersionId, isLatest: !!v.IsLatest, lastModified: iso(v.LastModified),
+      size: null, storageClass: '', deleteMarker: true,
+    })),
+  ];
+  list.sort((a, b) => String(b.lastModified).localeCompare(String(a.lastModified)));
+  return list;
+}
+
+const PREVIEW_IMAGE_MAX = 8 * 1024 * 1024;
+const PREVIEW_TEXT_MAX = 64 * 1024;
+const TEXT_EXT = /\.(txt|log|md|csv|tsv|json|jsonl|ndjson|xml|ya?ml|ini|conf|cfg|toml|env|properties|html?|css|scss|less|js|mjs|cjs|ts|tsx|jsx|py|rb|go|rs|java|kt|cs|c|h|cpp|hpp|sh|ps1|bat|sql|tf|gitignore|dockerfile)$/i;
+const IMAGE_TYPES = /^image\/(png|jpe?g|gif|webp|svg\+xml|bmp|x-icon|vnd\.microsoft\.icon|avif)$/i;
+
+// Pré-visualização: imagens pequenas viram data: URL; texto, os primeiros 64 KB.
+async function preview(accountId, bucket, key) {
+  const c = await bucketClient(accountId, bucket);
+  const h = await c.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+  const size = h.ContentLength || 0;
+  const type = (h.ContentType && h.ContentType !== 'application/octet-stream' && h.ContentType !== 'binary/octet-stream')
+    ? h.ContentType.split(';')[0].trim()
+    : mimeFor(key);
+  const isImage = IMAGE_TYPES.test(type);
+  const isText = !isImage && (/^text\//i.test(type) || /json|xml|javascript|yaml|csv/i.test(type) || TEXT_EXT.test(key));
+  if (!isImage && !isText) return { kind: 'none', contentType: type, size };
+  if (isImage && size > PREVIEW_IMAGE_MAX) return { kind: 'too-big', contentType: type, size };
+  const input = { Bucket: bucket, Key: key };
+  if (isText && size > PREVIEW_TEXT_MAX) input.Range = `bytes=0-${PREVIEW_TEXT_MAX - 1}`;
+  const r = await c.send(new GetObjectCommand(input));
+  const bytes = Buffer.from(await r.Body.transformToByteArray());
+  if (isImage) return { kind: 'image', contentType: type, size, dataUrl: `data:${type};base64,${bytes.toString('base64')}` };
+  return { kind: 'text', contentType: type, size, text: bytes.toString('utf8'), truncated: size > bytes.length };
 }
 
 async function presign(accountId, bucket, key, expiresIn = 3600) {
@@ -323,37 +399,104 @@ function publish(t, force = true) {
     total: t.total,
     status: t.status,
     error: t.error || null,
+    file: t.type === 'download' ? t.file : undefined,
   });
 }
 
 function newTransfer(info) {
-  const t = { id: crypto.randomUUID(), loaded: 0, total: 0, status: 'queued', canceled: false, ...info };
+  const t = { id: crypto.randomUUID(), loaded: 0, total: 0, status: 'queued', canceled: false, stopped: false, ...info };
   transfers.set(t.id, t);
   publish(t);
   return t;
 }
 
+// Fila única para todas as transferências (no máximo CONCURRENCY ao mesmo
+// tempo). Cada transferência guarda em t.run o próprio trabalho, o que permite
+// parar e iniciar de novo (recomeça do zero).
+const waiting = [];
+let active = 0;
+
+function schedule(t) {
+  return new Promise((resolve) => {
+    waiting.push({ t, resolve });
+    pump();
+  });
+}
+
+function pump() {
+  while (active < CONCURRENCY && waiting.length) {
+    const { t, resolve } = waiting.shift();
+    if (t.status !== 'queued') {
+      resolve();
+      continue;
+    }
+    active++;
+    t.status = 'running';
+    t.loaded = 0;
+    publish(t);
+    t.run()
+      .catch(() => {})
+      .finally(() => {
+        t.abort = null;
+        active--;
+        publish(t);
+        resolve();
+        pump();
+      });
+  }
+}
+
+// Status final de uma transferência que falhou ou foi interrompida.
+function settleError(t, err) {
+  if (t.stopped) t.status = 'stopped';
+  else if (t.canceled) t.status = 'canceled';
+  else {
+    t.status = 'error';
+    t.error = friendlyError(err);
+  }
+}
+
 function cancelTransfer(id) {
   const t = transfers.get(id);
-  if (!t) return;
+  if (!t || ['done', 'canceled'].includes(t.status)) return;
   t.canceled = true;
+  t.stopped = false;
   if (t.abort) t.abort();
-  if (t.status === 'queued') {
+  if (t.status !== 'running') {
     t.status = 'canceled';
     publish(t);
   }
 }
 
-async function runPool(items, limit, worker) {
-  let i = 0;
-  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (i < items.length) {
-      const item = items[i++];
-      await worker(item);
-    }
-  });
-  await Promise.all(runners);
+function stopTransfer(id) {
+  const t = transfers.get(id);
+  if (!t || !['queued', 'running'].includes(t.status)) return;
+  t.stopped = true;
+  if (t.abort) t.abort();
+  if (t.status === 'queued') {
+    t.status = 'stopped';
+    publish(t);
+  }
 }
+
+function startTransfer(id) {
+  const t = transfers.get(id);
+  if (!t || !['stopped', 'error', 'canceled'].includes(t.status)) return;
+  Object.assign(t, { status: 'queued', canceled: false, stopped: false, error: null, loaded: 0 });
+  publish(t);
+  schedule(t);
+}
+
+function removeTransfer(id) {
+  const t = transfers.get(id);
+  if (t && !['queued', 'running'].includes(t.status)) transfers.delete(id);
+}
+
+const summarize = (list) => ({
+  ok: list.filter((t) => t.status === 'done').length,
+  failed: list.filter((t) => t.status === 'error').length,
+  total: list.length,
+});
 
 async function* walk(dir) {
   for (const entry of await fsp.readdir(dir, { withFileTypes: true })) {
@@ -401,50 +544,38 @@ async function upload(accountId, bucket, prefix, paths) {
   const list = [];
   for (const j of jobs) {
     const st = await fsp.stat(j.file);
-    list.push(
-      newTransfer({ type: 'upload', name: j.key.slice(prefix.length), bucket, key: j.key, file: j.file, total: st.size })
-    );
+    const t = newTransfer({ type: 'upload', name: j.key.slice(prefix.length), bucket, key: j.key, file: j.file, total: st.size });
+    t.run = () => runUpload(c, bucket, t);
+    list.push(t);
   }
+  await Promise.all(list.map(schedule));
+  return summarize(list);
+}
 
-  let ok = 0;
-  let failed = 0;
-  await runPool(list, CONCURRENCY, async (t) => {
-    if (t.canceled) return;
-    t.status = 'running';
-    publish(t);
-    try {
-      if (t.total === 0) {
-        await c.send(new PutObjectCommand({ Bucket: bucket, Key: t.key, Body: '', ContentType: mimeFor(t.key) }));
-      } else {
-        const up = new Upload({
-          client: c,
-          params: { Bucket: bucket, Key: t.key, Body: fs.createReadStream(t.file), ContentType: mimeFor(t.key) },
-          queueSize: 4,
-          partSize: 8 * 1024 * 1024,
-          leavePartsOnError: false,
-        });
-        t.abort = () => up.abort();
-        up.on('httpUploadProgress', (p) => {
-          t.loaded = p.loaded || 0;
-          publish(t, false);
-        });
-        await up.done();
-      }
-      t.loaded = t.total;
-      t.status = 'done';
-      ok++;
-    } catch (err) {
-      if (t.canceled) t.status = 'canceled';
-      else {
-        t.status = 'error';
-        t.error = friendlyError(err);
-        failed++;
-      }
+async function runUpload(c, bucket, t) {
+  try {
+    if (t.total === 0) {
+      await c.send(new PutObjectCommand({ Bucket: bucket, Key: t.key, Body: '', ContentType: mimeFor(t.key) }));
+    } else {
+      const up = new Upload({
+        client: c,
+        params: { Bucket: bucket, Key: t.key, Body: fs.createReadStream(t.file), ContentType: mimeFor(t.key) },
+        queueSize: 4,
+        partSize: 8 * 1024 * 1024,
+        leavePartsOnError: false,
+      });
+      t.abort = () => up.abort();
+      up.on('httpUploadProgress', (p) => {
+        t.loaded = p.loaded || 0;
+        publish(t, false);
+      });
+      await up.done();
     }
-    t.abort = null;
-    publish(t);
-  });
-  return { ok, failed, total: list.length };
+    t.loaded = t.total;
+    t.status = 'done';
+  } catch (err) {
+    settleError(t, err);
+  }
 }
 
 const INVALID_WIN_CHARS = /[<>:"|?*\u0000-\u001f]/g;
@@ -479,45 +610,35 @@ async function download(accountId, bucket, items, basePrefix, dest) {
     }
   }
 
-  const list = jobs.map((j) =>
-    newTransfer({ type: 'download', name: j.key.slice(basePrefix.length) || j.key, bucket, key: j.key, file: j.file })
-  );
-
-  let ok = 0;
-  let failed = 0;
-  await runPool(list, CONCURRENCY, async (t) => {
-    if (t.canceled) return;
-    t.status = 'running';
-    publish(t);
-    const ac = new AbortController();
-    t.abort = () => ac.abort();
-    try {
-      const r = await c.send(new GetObjectCommand({ Bucket: bucket, Key: t.key }), { abortSignal: ac.signal });
-      t.total = r.ContentLength || 0;
-      await fsp.mkdir(path.dirname(t.file), { recursive: true });
-      const counter = new Transform({
-        transform(chunk, _enc, cb) {
-          t.loaded += chunk.length;
-          publish(t, false);
-          cb(null, chunk);
-        },
-      });
-      await pipeline(r.Body, counter, fs.createWriteStream(t.file), { signal: ac.signal });
-      t.status = 'done';
-      ok++;
-    } catch (err) {
-      await fsp.unlink(t.file).catch(() => {});
-      if (t.canceled) t.status = 'canceled';
-      else {
-        t.status = 'error';
-        t.error = friendlyError(err);
-        failed++;
-      }
-    }
-    t.abort = null;
-    publish(t);
+  const list = jobs.map((j) => {
+    const t = newTransfer({ type: 'download', name: j.key.slice(basePrefix.length) || j.key, bucket, key: j.key, file: j.file });
+    t.run = () => runDownload(c, bucket, t);
+    return t;
   });
-  return { ok, failed, total: list.length, destination: dest.file || dest.dir };
+  await Promise.all(list.map(schedule));
+  return { ...summarize(list), destination: dest.file || dest.dir };
+}
+
+async function runDownload(c, bucket, t) {
+  const ac = new AbortController();
+  t.abort = () => ac.abort();
+  try {
+    const r = await c.send(new GetObjectCommand({ Bucket: bucket, Key: t.key }), { abortSignal: ac.signal });
+    t.total = r.ContentLength || 0;
+    await fsp.mkdir(path.dirname(t.file), { recursive: true });
+    const counter = new Transform({
+      transform(chunk, _enc, cb) {
+        t.loaded += chunk.length;
+        publish(t, false);
+        cb(null, chunk);
+      },
+    });
+    await pipeline(r.Body, counter, fs.createWriteStream(t.file), { signal: ac.signal });
+    t.status = 'done';
+  } catch (err) {
+    await fsp.unlink(t.file).catch(() => {});
+    settleError(t, err);
+  }
 }
 
 module.exports = {
@@ -533,8 +654,15 @@ module.exports = {
   createFolder,
   renameObject,
   headObject,
+  getAcl,
+  getTags,
+  listVersions,
+  preview,
   presign,
   upload,
   download,
   cancelTransfer,
+  stopTransfer,
+  startTransfer,
+  removeTransfer,
 };

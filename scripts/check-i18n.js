@@ -10,16 +10,25 @@ const unescape = (s) => s.replace(/\\'/g, "'");
 const keys = new Set();
 const LIT = "'((?:[^'\\\\]|\\\\.)*)'";
 
-for (const f of ['renderer/app.js', 'main/main.js', 'main/s3.js', 'main/store.js', 'main/updater.js']) {
+const FILES = [
+  'renderer/app.js', 'renderer/layout.js', 'renderer/panel.js', 'renderer/settings-dialog.js',
+  'main/main.js', 'main/s3.js', 'main/store.js', 'main/updater.js',
+];
+// tabelas de rótulos traduzidos com t(TABELA[id]): [['id', 'Rótulo', ...]] ou { id: 'Rótulo' }
+const TABLES = ['PANEL_TABS', 'TASK_FILTERS', 'SETTINGS_SECTIONS', 'TASK_STATUS', 'PERMISSION_LABEL', 'LOG_LEVEL'];
+
+for (const f of FILES) {
   const s = read(f);
   for (const m of s.matchAll(new RegExp(`\\bt\\(${LIT}`, 'g'))) keys.add(unescape(m[1]));
   if (f === 'main/s3.js') {
     const i = s.indexOf('const ERROR_MESSAGES');
     for (const m of s.slice(i, s.indexOf('};', i)).matchAll(new RegExp(`:\\s*${LIT}`, 'g'))) keys.add(unescape(m[1]));
   }
+  for (const name of TABLES) {
+    const m = s.match(new RegExp(`const ${name} = ([\\[{][\\s\\S]*?)[\\]}];`));
+    if (m) for (const mm of m[1].matchAll(/(?:\['\w+', |\w+: )'([^']+)'/g)) keys.add(mm[1]);
+  }
   if (f === 'renderer/app.js') {
-    const st = s.match(/const STATUS_LABEL = \{(.*?)\};/)[1];
-    for (const m of st.matchAll(/:\s*'([^']+)'/g)) keys.add(m[1]);
     for (const m of s.matchAll(/\['\d+', '([^']+)'\]/g)) keys.add(m[1]);
   }
 }

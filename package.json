@@ -28,7 +28,8 @@
       "package.json"
     ],
     "directories": {
-      "output": "dist"
+      "output": "dist",
+      "buildResources": "build"
     },
     "win": {
       "target": "nsis",
@@ -36,7 +37,14 @@
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "include": "build/installer.nsh",
+      "installerLanguages": [
+        "pt_BR"
+      ],
+      "language": "1046",
+      "shortcutName": "KAWS File Manager",
+      "uninstallDisplayName": "KAWS File Manager"
     },
     "publish": [
       {

@@ -1,0 +1,50 @@
+{
+  "name": "kaws-file-manager",
+  "productName": "KAWS File Manager",
+  "version": "1.0.0",
+  "description": "Gerenciador de arquivos Amazon S3 (e compatíveis) em Electron",
+  "author": "Keny Shirata Jolondek",
+  "license": "MIT",
+  "homepage": "https://github.com/kenyshirata/KAWSFileManager",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kenyshirata/KAWSFileManager.git"
+  },
+  "bugs": {
+    "url": "https://github.com/kenyshirata/KAWSFileManager/issues"
+  },
+  "main": "src/main/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win"
+  },
+  "build": {
+    "appId": "com.kfilemanager.aws",
+    "productName": "KAWS File Manager",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "src/assets/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    }
+  },
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.1183.0",
+    "@aws-sdk/lib-storage": "^3.1183.0",
+    "@aws-sdk/s3-request-presigner": "^3.1183.0"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  }
+}

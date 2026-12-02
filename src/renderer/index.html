@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:"
+    />
+    <title>KAWS File Manager</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script src="theme.js"></script>
+  </head>
+  <body>
+    <header class="titlebar">
+      <nav class="menubar" id="menubar" role="menubar" aria-label="Menu principal"></nav>
+      <div class="titlebar-brand">
+        <img class="brand-mark" src="../assets/icon.svg" alt="" />
+        <span class="brand-name">KAWS File Manager</span>
+        <span class="brand-sub">Amazon S3 Storage</span>
+      </div>
+    </header>
+    <div class="app" id="app">
+      <aside class="sidebar">
+
+        <section class="side-section">
+          <div class="section-head">
+            <span>Contas</span>
+            <button class="icon-btn" id="btn-add-account" title="Adicionar conta">+</button>
+          </div>
+          <ul class="account-list" id="account-list"></ul>
+        </section>
+
+        <section class="side-section grow" id="bucket-section">
+          <div class="section-head">
+            <span>Buckets</span>
+            <span class="head-actions">
+              <button class="icon-btn" id="btn-create-bucket" title="Criar bucket">+</button>
+              <button class="icon-btn" id="btn-refresh-buckets" title="Atualizar lista">⟳</button>
+            </span>
+          </div>
+          <input class="input small" id="bucket-filter" placeholder="Filtrar buckets…" />
+          <div class="bucket-scroll">
+            <div id="bucket-list"></div>
+            <div class="section-head sub">
+              <span>External buckets</span>
+              <button class="icon-btn" id="btn-add-external" title="Adicionar bucket externo">+</button>
+            </div>
+            <div id="external-list"></div>
+          </div>
+        </section>
+
+        <footer class="side-footer">
+          <button class="btn ghost small" id="btn-theme" title="Escolher tema">
+            <span class="theme-dot"></span><span id="theme-label">Tema</span>
+          </button>
+        </footer>
+      </aside>
+
+      <main class="content">
+        <div class="toolbar">
+          <button class="icon-btn" id="btn-up" title="Subir um nível (Backspace)">↑</button>
+          <button class="icon-btn" id="btn-refresh" title="Atualizar (F5)">⟳</button>
+          <nav class="breadcrumb" id="breadcrumb"></nav>
+          <input class="input search" id="object-filter" placeholder="Filtrar nesta pasta…" />
+        </div>
+
+        <div class="actions" id="actions">
+          <button class="btn primary" data-action="upload">Enviar arquivos</button>
+          <button class="btn" data-action="upload-folder">Enviar pasta</button>
+          <button class="btn" data-action="new-folder">Nova pasta</button>
+          <span class="sep"></span>
+          <button class="btn" data-action="download">Download</button>
+          <button class="btn" data-action="rename">Renomear</button>
+          <button class="btn" data-action="presign">Link temporário</button>
+          <button class="btn" data-action="copy-uri">Copiar S3 URI</button>
+          <button class="btn" data-action="props">Propriedades</button>
+          <button class="btn danger" data-action="delete">Excluir</button>
+        </div>
+
+        <div class="table-wrap" id="drop-zone">
+          <table class="objects">
+            <thead>
+              <tr>
+                <th class="col-check"><input type="checkbox" id="check-all" /></th>
+                <th class="sortable" data-sort="name">Nome</th>
+                <th class="sortable col-size" data-sort="size">Tamanho</th>
+                <th class="sortable col-date" data-sort="lastModified">Modificado</th>
+                <th class="sortable col-class" data-sort="storageClass">Classe</th>
+              </tr>
+            </thead>
+            <tbody id="object-body"></tbody>
+          </table>
+          <div class="empty" id="empty-state"></div>
+          <div class="load-more" id="load-more" hidden>
+            <button class="btn" id="btn-load-more">Carregar mais objetos</button>
+          </div>
+          <div class="drop-hint">Solte arquivos ou pastas para enviar</div>
+        </div>
+
+        <div class="statusbar" id="statusbar"></div>
+
+        <section class="transfers collapsed" id="transfers">
+          <header class="transfers-head" id="transfers-head">
+            <span id="transfers-title">Transferências</span>
+            <span class="head-actions">
+              <button class="btn ghost small" id="btn-clear-transfers">Limpar concluídas</button>
+              <span class="chevron">▾</span>
+            </span>
+          </header>
+          <div class="transfer-list" id="transfer-list"></div>
+        </section>
+      </main>
+    </div>
+
+    <datalist id="regions"></datalist>
+    <div id="modal-root"></div>
+    <div id="menu-root"></div>
+    <div id="toast-root"></div>
+    <script src="app.js"></script>
+  </body>
+</html>

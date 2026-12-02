@@ -201,6 +201,7 @@ const state = {
   folders: [],
   files: [],
   nextToken: null,
+  autoLoading: false, // buscando todas as páginas (pode ser interrompido)
   loading: false,
   error: null,
   selected: new Set(),
@@ -214,7 +215,19 @@ let loadSeq = 0;
 
 const currentAccount = () => state.accounts.find((a) => a.id === state.accountId) || null;
 
+// Resultado filtrado/ordenado em cache: pastas grandes têm dezenas de milhares
+// de objetos e rows() é chamado a cada clique. As listas nunca são alteradas
+// no lugar (sempre substituídas), então comparar referências basta.
+let rowsCache = null;
+
 function rows() {
+  const key = [state.folders, state.files, state.filter, state.sort.key, state.sort.dir];
+  if (rowsCache && rowsCache.key.every((v, i) => v === key[i])) return rowsCache.value;
+  rowsCache = { key, value: computeRows() };
+  return rowsCache.value;
+}
+
+function computeRows() {
   const f = state.filter.toLowerCase();
   const folders = state.folders
     .filter((x) => !f || x.name.toLowerCase().includes(f))
@@ -661,14 +674,23 @@ function navigate(prefix) {
   state.anchor = null;
   state.filter = '';
   $('#object-filter').value = '';
+  $('#drop-zone').scrollTop = 0;
   loadObjects();
 }
 
+// Ao abrir uma pasta (ou atualizar) busca todas as páginas automaticamente;
+// o usuário pode parar a qualquer momento (botão "Parar" ou Esc). Depois de
+// parar, chegar ao fim da rolagem carrega a próxima página (append = true).
+const RENDER_THROTTLE_MS = 700;
+let lastAutoRender = 0;
+
 async function loadObjects(append = false) {
   if (!state.bucket) return renderObjects();
+  if (append && (state.loading || !state.nextToken)) return;
   const seq = ++loadSeq;
   const { name } = state.bucket;
   state.loading = true;
+  state.autoLoading = !append;
   state.error = null;
   if (!append) {
     state.folders = [];
@@ -676,21 +698,64 @@ async function loadObjects(append = false) {
     state.nextToken = null;
   }
   renderObjects();
+  let token = append ? state.nextToken : null;
   try {
-    const r = await api.s3.listObjects(state.accountId, name, state.prefix, append ? state.nextToken : null);
-    if (seq !== loadSeq) return;
-    state.folders = append ? state.folders.concat(r.folders) : r.folders;
-    state.files = append ? state.files.concat(r.files) : r.files;
-    state.nextToken = r.nextToken;
+    for (;;) {
+      const r = await api.s3.listObjects(state.accountId, name, state.prefix, token);
+      if (seq !== loadSeq) return; // navegou, atualizou ou parou
+      state.folders = state.folders.concat(r.folders);
+      state.files = state.files.concat(r.files);
+      state.nextToken = token = r.nextToken;
+      if (!token || !state.autoLoading) break;
+      const now = performance.now();
+      if (now - lastAutoRender > RENDER_THROTTLE_MS) {
+        lastAutoRender = now;
+        renderObjects();
+      } else {
+        renderLoadProgress();
+      }
+    }
   } catch (err) {
     if (seq !== loadSeq) return;
-    state.error = err.message;
+    // erro depois de já ter itens: mantém o que veio e avisa
+    if (state.files.length || state.folders.length) toast(`Carregamento interrompido: ${err.message}`, 'error');
+    else state.error = err.message;
   } finally {
     if (seq === loadSeq) {
       state.loading = false;
+      state.autoLoading = false;
       renderObjects();
+      maybeLoadMore();
     }
   }
+}
+
+function stopLoading() {
+  if (!state.autoLoading) return;
+  loadSeq++; // descarta a página em andamento; nextToken continua válido
+  state.loading = false;
+  state.autoLoading = false;
+  renderObjects();
+  const n = state.files.length + state.folders.length;
+  toast(`Carregamento parado em ${n.toLocaleString('pt-BR')} itens. Role até o fim para carregar mais.`, 'info', 4000);
+}
+
+function renderLoadProgress() {
+  const banner = $('#load-banner');
+  banner.hidden = !(state.bucket && state.autoLoading);
+  if (banner.hidden) return;
+  const n = state.files.length + state.folders.length;
+  $('#load-banner-text').textContent = n
+    ? `Carregando todos os objetos… ${n.toLocaleString('pt-BR')} itens até agora`
+    : 'Carregando objetos…';
+}
+
+// Rolagem infinita: perto do fim da lista (ou se a lista nem enche a tela),
+// busca a próxima página.
+function maybeLoadMore() {
+  if (!state.bucket || state.loading || !state.nextToken || state.error) return;
+  const zone = $('#drop-zone');
+  if (zone.scrollTop + zone.clientHeight >= zone.scrollHeight - 300) loadObjects(true);
 }
 
 function renderBreadcrumb() {
@@ -711,10 +776,17 @@ function renderBreadcrumb() {
 }
 
 function renderObjects() {
+  let list = [];
   renderBreadcrumb();
   const body = $('#object-body');
   const empty = $('#empty-state');
-  body.replaceChildren();
+  // Com lista, renderVisibleRows troca o conteúdo de uma vez; esvaziar antes
+  // faria o navegador zerar a rolagem (perdendo a posição na rolagem infinita).
+  const clearRows = () => {
+    body.replaceChildren();
+    rowEls.clear();
+    VIRTUAL.list = [];
+  };
   empty.className = 'empty';
   empty.replaceChildren();
   empty.hidden = true;
@@ -726,6 +798,7 @@ function renderObjects() {
   });
 
   if (!state.bucket) {
+    clearRows();
     empty.hidden = false;
     empty.append(
       el('h3', {}, state.accountId ? 'Nenhum bucket selecionado' : 'Bem-vindo ao KAWS File Manager'),
@@ -735,20 +808,14 @@ function renderObjects() {
       state.accountId ? null : el('p', {}, el('button', { class: 'btn primary', onclick: () => editAccount() }, 'Adicionar conta'))
     );
   } else if (state.error) {
+    clearRows();
     empty.hidden = false;
     empty.className = 'empty error';
     empty.append(el('h3', {}, 'Erro ao listar objetos'), el('div', {}, state.error));
   } else {
-    const list = rows();
-    if (state.prefix) {
-      body.append(
-        el('tr', { ondblclick: goUp },
-          el('td'),
-          el('td', { colspan: 4 }, el('span', { class: 'name-cell' }, icon('folder'), el('span', { class: 'label' }, '..'))))
-      );
-    }
-    rowEls.clear();
-    for (const r of list) body.append(renderRow(r));
+    list = rows();
+    if (VIRTUAL.list !== list) VIRTUAL.list = list;
+    renderVisibleRows(true);
     if (!list.length && !state.loading) {
       empty.hidden = false;
       empty.append(
@@ -756,16 +823,70 @@ function renderObjects() {
         el('div', {}, state.filter ? '' : 'Arraste arquivos ou pastas aqui para enviar.')
       );
     }
-    if (state.loading) {
+    if (state.loading && !list.length) {
       empty.hidden = false;
       empty.append(el('span', { class: 'spinner' }), ' Carregando…');
     }
   }
-  $('#load-more').hidden = !(state.bucket && state.nextToken && !state.loading);
+  // indicador no fim da lista ao carregar a próxima página pela rolagem
+  $('#load-more').hidden = !(state.bucket && state.loading && !state.autoLoading && list.length);
+  renderLoadProgress();
   updateChrome();
 }
 
-const rowEls = new Map(); // key -> { tr, cb }
+const rowEls = new Map(); // key -> { tr, cb } — só as linhas desenhadas
+
+// Lista virtualizada: só as linhas visíveis (mais uma margem) existem no DOM;
+// espaçadores acima e abaixo mantêm a altura total para a barra de rolagem.
+const VIRTUAL = { list: [], rowH: 0, start: -1, end: -1 };
+const OVERSCAN = 30;
+
+function spacerRow(h) {
+  return el('tr', { class: 'spacer', 'aria-hidden': 'true' }, el('td', { colspan: 5, style: `height:${h}px` }));
+}
+
+function parentRow() {
+  return el('tr', { ondblclick: goUp },
+    el('td'),
+    el('td', { colspan: 4 }, el('span', { class: 'name-cell' }, icon('folder'), el('span', { class: 'label' }, '..'))));
+}
+
+function renderVisibleRows(force = false) {
+  const list = VIRTUAL.list;
+  const zone = $('#drop-zone');
+  const rowH = VIRTUAL.rowH || 32;
+  const n = list.length;
+  const first = Math.min(n, Math.max(0, Math.floor(zone.scrollTop / rowH) - OVERSCAN));
+  const last = Math.min(n, Math.ceil((zone.scrollTop + zone.clientHeight) / rowH) + OVERSCAN);
+  if (!force && first === VIRTUAL.start && last === VIRTUAL.end) return;
+  VIRTUAL.start = first;
+  VIRTUAL.end = last;
+  rowEls.clear();
+  const parts = [];
+  if (state.bucket && state.prefix) parts.push(parentRow());
+  if (first > 0) parts.push(spacerRow(first * rowH));
+  for (let i = first; i < last; i++) parts.push(renderRow(list[i]));
+  if (last < n) parts.push(spacerRow((n - last) * rowH));
+  $('#object-body').replaceChildren(...parts);
+  // mede a altura real da linha uma vez (depende de fonte e zoom)
+  if (!VIRTUAL.rowH && rowEls.size) {
+    const h = rowEls.values().next().value.tr.getBoundingClientRect().height;
+    if (h > 0) {
+      VIRTUAL.rowH = h;
+      renderVisibleRows(true);
+    }
+  }
+}
+
+let scrollRaf = 0;
+function onTableScroll() {
+  if (scrollRaf) return;
+  scrollRaf = requestAnimationFrame(() => {
+    scrollRaf = 0;
+    renderVisibleRows();
+    maybeLoadMore();
+  });
+}
 
 function renderRow(r) {
   const isFolder = r.type === 'folder';
@@ -874,7 +995,7 @@ function updateChrome() {
   sb.replaceChildren();
   if (hasBucket) {
     const total = state.files.reduce((s, f) => s + f.size, 0);
-    sb.append(el('span', {}, `${state.folders.length} pasta(s), ${state.files.length} arquivo(s) · ${formatSize(total)}${state.nextToken ? ' (parcial)' : ''}`));
+    sb.append(el('span', {}, `${state.folders.length} pasta(s), ${state.files.length} arquivo(s) · ${formatSize(total)}${state.nextToken ? ' (parcial — role até o fim para carregar mais)' : ''}`));
     if (sel.length) {
       const selSize = sel.reduce((s, r) => s + (r.size || 0), 0);
       sb.append(el('span', {}, `${sel.length} selecionado(s)${selSize ? ` · ${formatSize(selSize)}` : ''}`));
@@ -1305,6 +1426,7 @@ function buildMenus() {
       items: [
         { label: 'Atualizar', key: 'F5', disabled: !hasBucket, onClick: () => loadObjects() },
         { label: 'Subir um nível', key: 'Backspace', disabled: !hasBucket || !state.prefix, onClick: goUp },
+        { label: 'Parar carregamento', disabled: !state.autoLoading, onClick: stopLoading },
         { label: 'Atualizar lista de buckets', disabled: !acc, onClick: loadBuckets },
         '-',
         { label: 'Barra lateral', key: 'Ctrl+B', checked: !sidebarHidden(), onClick: () => toggleSidebar() },
@@ -1677,7 +1799,12 @@ function init() {
 
   $('#btn-up').addEventListener('click', goUp);
   $('#btn-refresh').addEventListener('click', () => loadObjects());
-  $('#btn-load-more').addEventListener('click', () => loadObjects(true));
+  $('#btn-stop-loading').addEventListener('click', stopLoading);
+  $('#drop-zone').addEventListener('scroll', onTableScroll, { passive: true });
+  window.addEventListener('resize', () => {
+    VIRTUAL.rowH = 0; // o zoom pode mudar a altura da linha
+    renderVisibleRows(true);
+  });
   $('#object-filter').addEventListener('input', (e) => {
     state.filter = e.target.value;
     renderObjects();
@@ -1782,6 +1909,7 @@ function init() {
     const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName);
     if (e.key === 'Escape') {
       if ($('#menu-root').childElementCount) return closeMenu();
+      if (state.autoLoading) return stopLoading();
       if (typing) return document.activeElement.blur();
       if (state.selected.size) clearSelection();
       return;

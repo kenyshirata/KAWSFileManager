@@ -799,6 +799,15 @@ table.objects {
   text-overflow: ellipsis;
 }
 
+.objects tr.spacer td {
+  padding: 0;
+  border: 0;
+}
+
+.objects tbody tr.spacer:hover {
+  background: none;
+}
+
 .objects tbody tr {
   cursor: default;
 }
@@ -842,6 +851,22 @@ table.objects {
 
 .empty.error {
   color: var(--danger);
+}
+
+.load-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--accent-soft);
+  border-bottom: 1px solid var(--border);
+}
+
+.load-banner #load-banner-text {
+  flex: 1;
+  color: var(--text);
 }
 
 .load-more {

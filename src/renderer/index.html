@@ -77,6 +77,12 @@
           <button class="btn danger" data-action="delete">Excluir</button>
         </div>
 
+        <div class="load-banner" id="load-banner" hidden>
+          <span class="spinner"></span>
+          <span id="load-banner-text">Carregando objetos…</span>
+          <button class="btn small" id="btn-stop-loading" title="Parar de carregar (Esc)">Parar</button>
+        </div>
+
         <div class="table-wrap" id="drop-zone">
           <table class="objects">
             <thead>
@@ -92,7 +98,7 @@
           </table>
           <div class="empty" id="empty-state"></div>
           <div class="load-more" id="load-more" hidden>
-            <button class="btn" id="btn-load-more">Carregar mais objetos</button>
+            <span class="spinner"></span> Carregando mais objetos…
           </div>
           <div class="drop-hint">Solte arquivos ou pastas para enviar</div>
         </div>

@@ -5,6 +5,7 @@ const { app, safeStorage } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { t } = require('./i18n');
 
 let cache = null;
 
@@ -66,14 +67,14 @@ function normalizeFields(data) {
   const accessKeyId = String(data.accessKeyId || '').trim();
   const region = String(data.region || '').trim() || 'us-east-1';
   let endpoint = String(data.endpoint || '').trim().replace(/\/+$/, '');
-  if (!name) throw new Error('Informe um nome para a conta.');
-  if (!accessKeyId) throw new Error('Informe o Access Key ID.');
+  if (!name) throw new Error(t('Informe um nome para a conta.'));
+  if (!accessKeyId) throw new Error(t('Informe o Access Key ID.'));
   if (endpoint) {
     if (!/^https?:\/\//i.test(endpoint)) endpoint = `https://${endpoint}`;
     try {
       new URL(endpoint);
     } catch {
-      throw new Error('Endpoint inválido.');
+      throw new Error(t('Endpoint inválido.'));
     }
   }
   return { name, accessKeyId, region, endpoint, forcePathStyle: !!data.forcePathStyle };
@@ -81,7 +82,7 @@ function normalizeFields(data) {
 
 function find(id) {
   const a = load().find((x) => x.id === id);
-  if (!a) throw new Error('Conta não encontrada.');
+  if (!a) throw new Error(t('Conta não encontrada.'));
   return a;
 }
 
@@ -102,7 +103,7 @@ async function save(data) {
     if (token) acc.sessionToken = await seal(token);
     else if (data.clearSessionToken) delete acc.sessionToken;
   } else {
-    if (!secret) throw new Error('Informe a Secret Access Key.');
+    if (!secret) throw new Error(t('Informe a Secret Access Key.'));
     acc = {
       id: crypto.randomUUID(),
       ...fields,
@@ -144,7 +145,7 @@ async function resolveDraft(data) {
   const base = data.id ? await getFull(data.id) : {};
   const fields = normalizeFields(data);
   const secretAccessKey = String(data.secretAccessKey || '').trim() || base.secretAccessKey;
-  if (!secretAccessKey) throw new Error('Informe a Secret Access Key.');
+  if (!secretAccessKey) throw new Error(t('Informe a Secret Access Key.'));
   const token = String(data.sessionToken || '').trim();
   return {
     ...fields,
@@ -170,7 +171,7 @@ function addExternal(id, input) {
   const name = parsed.name;
   let prefix = String(input.prefix || parsed.prefix || '').trim().replace(/^\/+/, '');
   if (prefix && !prefix.endsWith('/')) prefix += '/';
-  if (!name) throw new Error('Informe o nome do bucket.');
+  if (!name) throw new Error(t('Informe o nome do bucket.'));
   acc.externalBuckets = acc.externalBuckets || [];
   const entry = {
     name,

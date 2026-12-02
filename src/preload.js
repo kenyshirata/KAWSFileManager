@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld('api', {
   },
   settings: ipcRenderer.sendSync('settings:getSync'),
   setTheme: (theme) => call('settings:setTheme', theme),
+  setLanguage: (language) => call('settings:setLanguage', language),
   window: {
     command: (cmd) => call('window:command', cmd),
     setTitleBarColors: (colors) => call('window:titleBarColors', colors),

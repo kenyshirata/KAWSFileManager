@@ -15,7 +15,8 @@ const THEMES = {
   contrast: { kind: 'dark', bg: '#000000' },
 };
 
-const DEFAULTS = { theme: 'dark', autoUpdate: true };
+const DEFAULTS = { theme: 'dark', autoUpdate: true, language: 'system' };
+const LANGUAGE_IDS = ['system', ...require('../i18n/i18n').IDS];
 let cache = null;
 
 const filePath = () => path.join(app.getPath('userData'), 'settings.json');
@@ -28,6 +29,7 @@ function load() {
     cache = { ...DEFAULTS };
   }
   if (!THEMES[cache.theme]) cache.theme = DEFAULTS.theme;
+  if (!LANGUAGE_IDS.includes(cache.language)) cache.language = DEFAULTS.language;
   return cache;
 }
 
@@ -58,15 +60,22 @@ function setTheme(theme) {
   return theme;
 }
 
-// Preferências simples (booleans etc.). O tema usa setTheme por validar o id.
+function setLanguage(language) {
+  if (!LANGUAGE_IDS.includes(language)) throw new Error('Idioma desconhecido.');
+  load().language = language;
+  persist();
+  return language;
+}
+
+// Preferências simples (booleans etc.). Tema e idioma têm setters próprios por validar o id.
 function set(patch) {
   const cur = load();
   for (const [k, v] of Object.entries(patch)) {
-    if (k === 'theme' || !(k in DEFAULTS) || typeof v !== typeof DEFAULTS[k]) continue;
+    if (k === 'theme' || k === 'language' || !(k in DEFAULTS) || typeof v !== typeof DEFAULTS[k]) continue;
     cur[k] = v;
   }
   persist();
   return get();
 }
 
-module.exports = { get, set, setTheme, applyNativeTheme, backgroundColor };
+module.exports = { get, set, setTheme, setLanguage, applyNativeTheme, backgroundColor };

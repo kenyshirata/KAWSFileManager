@@ -9,6 +9,16 @@
     <title>KAWS File Manager</title>
     <link rel="stylesheet" href="styles.css" />
     <script src="theme.js"></script>
+    <script src="../i18n/i18n.js"></script>
+    <script src="../i18n/locales/en.js"></script>
+    <script src="../i18n/locales/es.js"></script>
+    <script src="../i18n/locales/fr.js"></script>
+    <script src="../i18n/locales/de.js"></script>
+    <script src="../i18n/locales/it.js"></script>
+    <script src="../i18n/locales/ja.js"></script>
+    <script src="../i18n/locales/ko.js"></script>
+    <script src="../i18n/locales/zh-CN.js"></script>
+    <script src="i18n.js"></script>
   </head>
   <body>
     <header class="titlebar">
@@ -24,8 +34,8 @@
 
         <section class="side-section">
           <div class="section-head">
-            <span>Contas</span>
-            <button class="icon-btn" id="btn-add-account" title="Adicionar conta">+</button>
+            <span data-i18n>Contas</span>
+            <button class="icon-btn" id="btn-add-account" data-i18n-title="Adicionar conta">+</button>
           </div>
           <ul class="account-list" id="account-list"></ul>
         </section>
@@ -34,53 +44,56 @@
           <div class="section-head">
             <span>Buckets</span>
             <span class="head-actions">
-              <button class="icon-btn" id="btn-create-bucket" title="Criar bucket">+</button>
-              <button class="icon-btn" id="btn-refresh-buckets" title="Atualizar lista">⟳</button>
+              <button class="icon-btn" id="btn-create-bucket" data-i18n-title="Criar bucket">+</button>
+              <button class="icon-btn" id="btn-refresh-buckets" data-i18n-title="Atualizar lista">⟳</button>
             </span>
           </div>
-          <input class="input small" id="bucket-filter" placeholder="Filtrar buckets…" />
+          <input class="input small" id="bucket-filter" data-i18n-placeholder="Filtrar buckets…" />
           <div class="bucket-scroll">
             <div id="bucket-list"></div>
             <div class="section-head sub">
               <span>External buckets</span>
-              <button class="icon-btn" id="btn-add-external" title="Adicionar bucket externo">+</button>
+              <button class="icon-btn" id="btn-add-external" data-i18n-title="Adicionar bucket externo">+</button>
             </div>
             <div id="external-list"></div>
           </div>
         </section>
 
         <footer class="side-footer">
-          <button class="btn ghost small" id="btn-theme" title="Escolher tema">
+          <button class="btn ghost small" id="btn-theme" data-i18n-title="Escolher tema">
             <span class="theme-dot"></span><span id="theme-label">Tema</span>
+          </button>
+          <button class="btn ghost small" id="btn-language" data-i18n-title="Escolher idioma">
+            <span class="lang-globe" aria-hidden="true">🌐</span><span id="language-label">Idioma</span>
           </button>
         </footer>
       </aside>
 
       <main class="content">
         <div class="toolbar">
-          <button class="icon-btn" id="btn-up" title="Subir um nível (Backspace)">↑</button>
-          <button class="icon-btn" id="btn-refresh" title="Atualizar (F5)">⟳</button>
+          <button class="icon-btn" id="btn-up" data-i18n-title="Subir um nível (Backspace)">↑</button>
+          <button class="btn small refresh-btn" id="btn-refresh" data-i18n-title="Atualizar pastas e arquivos (F5)"><span class="refresh-ico" aria-hidden="true">⟳</span><span data-i18n>Atualizar</span></button>
           <nav class="breadcrumb" id="breadcrumb"></nav>
-          <input class="input search" id="object-filter" placeholder="Filtrar nesta pasta…" />
+          <input class="input search" id="object-filter" data-i18n-placeholder="Filtrar nesta pasta…" />
         </div>
 
         <div class="actions" id="actions">
-          <button class="btn primary" data-action="upload">Enviar arquivos</button>
-          <button class="btn" data-action="upload-folder">Enviar pasta</button>
-          <button class="btn" data-action="new-folder">Nova pasta</button>
+          <button class="btn primary" data-action="upload" data-i18n>Enviar arquivos</button>
+          <button class="btn" data-action="upload-folder" data-i18n>Enviar pasta</button>
+          <button class="btn" data-action="new-folder" data-i18n>Nova pasta</button>
           <span class="sep"></span>
-          <button class="btn" data-action="download">Download</button>
-          <button class="btn" data-action="rename">Renomear</button>
-          <button class="btn" data-action="presign">Link temporário</button>
-          <button class="btn" data-action="copy-uri">Copiar S3 URI</button>
-          <button class="btn" data-action="props">Propriedades</button>
-          <button class="btn danger" data-action="delete">Excluir</button>
+          <button class="btn" data-action="download" data-i18n>Download</button>
+          <button class="btn" data-action="rename" data-i18n>Renomear</button>
+          <button class="btn" data-action="presign" data-i18n>Link temporário</button>
+          <button class="btn" data-action="copy-uri" data-i18n>Copiar S3 URI</button>
+          <button class="btn" data-action="props" data-i18n>Propriedades</button>
+          <button class="btn danger" data-action="delete" data-i18n>Excluir</button>
         </div>
 
         <div class="load-banner" id="load-banner" hidden>
           <span class="spinner"></span>
           <span id="load-banner-text">Carregando objetos…</span>
-          <button class="btn small" id="btn-stop-loading" title="Parar de carregar (Esc)">Parar</button>
+          <button class="btn small" id="btn-stop-loading" data-i18n-title="Parar de carregar (Esc)"><span data-i18n>Parar</span></button>
         </div>
 
         <div class="table-wrap" id="drop-zone">
@@ -88,19 +101,19 @@
             <thead>
               <tr>
                 <th class="col-check"><input type="checkbox" id="check-all" /></th>
-                <th class="sortable" data-sort="name">Nome</th>
-                <th class="sortable col-size" data-sort="size">Tamanho</th>
-                <th class="sortable col-date" data-sort="lastModified">Modificado</th>
-                <th class="sortable col-class" data-sort="storageClass">Classe</th>
+                <th class="sortable" data-sort="name"><span data-i18n>Nome</span></th>
+                <th class="sortable col-size" data-sort="size"><span data-i18n>Tamanho</span></th>
+                <th class="sortable col-date" data-sort="lastModified"><span data-i18n>Modificado</span></th>
+                <th class="sortable col-class" data-sort="storageClass"><span data-i18n>Classe</span></th>
               </tr>
             </thead>
             <tbody id="object-body"></tbody>
           </table>
           <div class="empty" id="empty-state"></div>
           <div class="load-more" id="load-more" hidden>
-            <span class="spinner"></span> Carregando mais objetos…
+            <span class="spinner"></span> <span data-i18n>Carregando mais objetos…</span>
           </div>
-          <div class="drop-hint">Solte arquivos ou pastas para enviar</div>
+          <div class="drop-hint" data-i18n>Solte arquivos ou pastas para enviar</div>
         </div>
 
         <div class="statusbar" id="statusbar"></div>
@@ -109,7 +122,7 @@
           <header class="transfers-head" id="transfers-head">
             <span id="transfers-title">Transferências</span>
             <span class="head-actions">
-              <button class="btn ghost small" id="btn-clear-transfers">Limpar concluídas</button>
+              <button class="btn ghost small" id="btn-clear-transfers" data-i18n>Limpar concluídas</button>
               <span class="chevron">▾</span>
             </span>
           </header>

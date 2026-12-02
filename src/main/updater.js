@@ -3,6 +3,7 @@
 // usuário pede. Em desenvolvimento (app não empacotado) fica desativado.
 const { app } = require('electron');
 const settings = require('./settings');
+const { t } = require('./i18n');
 
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000; // a cada 6 horas
 const FIRST_CHECK_DELAY_MS = 8000;
@@ -61,9 +62,9 @@ function init(emitter) {
 
 function friendly(err) {
   const msg = String((err && err.message) || err || '');
-  if (/ENOTFOUND|ETIMEDOUT|ECONNRESET|net::ERR/i.test(msg)) return 'Sem conexão com o servidor de atualizações.';
-  if (/404|latest\.yml/i.test(msg)) return 'Nenhuma versão publicada encontrada.';
-  return msg.split('\n')[0].slice(0, 200) || 'Falha ao verificar atualizações.';
+  if (/ENOTFOUND|ETIMEDOUT|ECONNRESET|net::ERR/i.test(msg)) return t('Sem conexão com o servidor de atualizações.');
+  if (/404|latest\.yml/i.test(msg)) return t('Nenhuma versão publicada encontrada.');
+  return msg.split('\n')[0].slice(0, 200) || t('Falha ao verificar atualizações.');
 }
 
 function scheduleAutoCheck() {

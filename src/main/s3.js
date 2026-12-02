@@ -1,4 +1,5 @@
 // Operações S3 executadas no processo principal.
+const { t } = require('./i18n');
 const {
   S3Client,
   ListBucketsCommand,
@@ -124,15 +125,15 @@ const ERROR_MESSAGES = {
 };
 
 function friendlyError(err) {
-  if (!err) return 'Erro desconhecido.';
+  if (!err) return t('Erro desconhecido.');
   const code = err.name || err.Code || err.code;
-  if (ERROR_MESSAGES[code]) return `${ERROR_MESSAGES[code]} (${code})`;
+  if (ERROR_MESSAGES[code]) return `${t(ERROR_MESSAGES[code])} (${code})`;
   if (['ENOTFOUND', 'ECONNREFUSED', 'ETIMEDOUT', 'ECONNRESET', 'EAI_AGAIN'].includes(err.code)) {
-    return `Não foi possível conectar ao endpoint (${err.code}).`;
+    return t('Não foi possível conectar ao endpoint ({code}).', { code: err.code });
   }
   const status = err.$metadata && err.$metadata.httpStatusCode;
-  if (status === 403) return `${ERROR_MESSAGES.AccessDenied} (403)`;
-  if (status === 404) return 'Não encontrado (404).';
+  if (status === 403) return `${t(ERROR_MESSAGES.AccessDenied)} (403)`;
+  if (status === 404) return t('Não encontrado (404).');
   return err.message || String(err);
 }
 
@@ -141,12 +142,12 @@ async function testConnection(acc) {
   try {
     const r = await c.send(new ListBucketsCommand({}));
     const n = (r.Buckets || []).length;
-    return { ok: true, message: `Conexão OK — ${n} bucket(s) visível(is).` };
+    return { ok: true, message: t('Conexão OK — {n} bucket(s) visível(is).', { n }) };
   } catch (err) {
     if (err.name === 'AccessDenied' || (err.$metadata && err.$metadata.httpStatusCode === 403 && err.name !== 'InvalidAccessKeyId' && err.name !== 'SignatureDoesNotMatch')) {
       return {
         ok: true,
-        message: 'Credenciais válidas, mas sem permissão s3:ListAllMyBuckets. Use "External buckets" para acessar buckets específicos.',
+        message: t('Credenciais válidas, mas sem permissão s3:ListAllMyBuckets. Use "External buckets" para acessar buckets específicos.'),
       };
     }
     throw err;
@@ -255,7 +256,7 @@ async function deleteItems(accountId, bucket, items) {
 
 async function createFolder(accountId, bucket, prefix, name) {
   const clean = String(name || '').trim().replace(/^\/+|\/+$/g, '');
-  if (!clean) throw new Error('Informe o nome da pasta.');
+  if (!clean) throw new Error(t('Informe o nome da pasta.'));
   const c = await bucketClient(accountId, bucket);
   const key = `${prefix}${clean}/`;
   await c.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: '' }));
@@ -453,10 +454,10 @@ function safeJoin(dir, rel) {
     .split('/')
     .filter((s) => s && s !== '.' && s !== '..')
     .map((s) => s.replace(INVALID_WIN_CHARS, '_'));
-  if (!parts.length) throw new Error('Caminho inválido.');
+  if (!parts.length) throw new Error(t('Caminho inválido.'));
   const target = path.resolve(dir, ...parts);
   const root = path.resolve(dir);
-  if (target !== root && !target.startsWith(root + path.sep)) throw new Error('Caminho inválido.');
+  if (target !== root && !target.startsWith(root + path.sep)) throw new Error(t('Caminho inválido.'));
   return target;
 }
 

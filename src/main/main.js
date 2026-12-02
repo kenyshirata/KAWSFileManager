@@ -5,6 +5,7 @@ const store = require('./store');
 const s3 = require('./s3');
 const settings = require('./settings');
 const updater = require('./updater');
+const { t } = require('./i18n');
 const pkg = require('../../package.json');
 
 // O app se chamava "KFileManager AWS": na primeira execução com o nome novo,
@@ -122,12 +123,12 @@ handle('s3:download', async (id, bucket, items, basePrefix) => {
   let dest;
   if (items.length === 1 && !items[0].isFolder) {
     const name = items[0].key.split('/').pop() || 'download';
-    const r = await dialog.showSaveDialog(win, { title: 'Salvar arquivo', defaultPath: name });
+    const r = await dialog.showSaveDialog(win, { title: t('Salvar arquivo'), defaultPath: name });
     if (r.canceled || !r.filePath) return { canceled: true };
     dest = { file: r.filePath };
   } else {
     const r = await dialog.showOpenDialog(win, {
-      title: 'Escolha a pasta de destino',
+      title: t('Escolha a pasta de destino'),
       properties: ['openDirectory', 'createDirectory'],
     });
     if (r.canceled || !r.filePaths.length) return { canceled: true };
@@ -138,7 +139,7 @@ handle('s3:download', async (id, bucket, items, basePrefix) => {
 
 handle('dialog:pickUpload', async (folders) => {
   const r = await dialog.showOpenDialog(win, {
-    title: folders ? 'Selecionar pastas para upload' : 'Selecionar arquivos para upload',
+    title: folders ? t('Selecionar pastas para upload') : t('Selecionar arquivos para upload'),
     properties: folders ? ['openDirectory', 'multiSelections'] : ['openFile', 'multiSelections'],
   });
   return r.canceled ? [] : r.filePaths;
@@ -148,10 +149,11 @@ handle('clipboard:write', (text) => clipboard.writeText(String(text)));
 handle('shell:showItem', (p) => shell.showItemInFolder(String(p)));
 handle('transfer:cancel', (id) => s3.cancelTransfer(id));
 
-// Tema: leitura síncrona para o renderer aplicar antes do primeiro paint.
+// Tema/idioma: leitura síncrona para o renderer aplicar antes do primeiro paint.
 ipcMain.on('settings:getSync', (e) => {
-  e.returnValue = settings.get();
+  e.returnValue = { ...settings.get(), systemLocale: app.getLocale() };
 });
+handle('settings:setLanguage', (language) => settings.setLanguage(language));
 handle('settings:setTheme', (theme) => {
   const t = settings.setTheme(theme);
   if (win && !win.isDestroyed()) win.setBackgroundColor(settings.backgroundColor());
@@ -176,7 +178,7 @@ const WINDOW_COMMANDS = {
 };
 handle('window:command', (cmd) => {
   const fn = WINDOW_COMMANDS[cmd];
-  if (!fn || !win || win.isDestroyed()) throw new Error('Comando desconhecido.');
+  if (!fn || !win || win.isDestroyed()) throw new Error(t('Comando desconhecido.'));
   fn(win.webContents);
 });
 
@@ -211,7 +213,7 @@ const LINKS = {
   iamKeys: 'https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html',
 };
 handle('shell:openLink', (key) => {
-  if (!LINKS[key]) throw new Error('Link desconhecido.');
+  if (!LINKS[key]) throw new Error(t('Link desconhecido.'));
   return shell.openExternal(LINKS[key]);
 });
 

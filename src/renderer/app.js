@@ -54,12 +54,13 @@ function formatSize(n) {
   return `${i === 0 ? v : v.toFixed(v < 10 ? 2 : 1)} ${units[i]}`;
 }
 
-const formatDate = (iso) => (iso ? new Date(iso).toLocaleString('pt-BR') : '');
+const formatDate = (iso) => (iso ? new Date(iso).toLocaleString(I18n.locale()) : '');
+const formatNum = (n) => Number(n || 0).toLocaleString(I18n.locale());
 
 function toast(message, type = 'info', timeout = 4500) {
-  const t = el('div', { class: `toast ${type}` }, message);
-  $('#toast-root').append(t);
-  setTimeout(() => t.remove(), timeout);
+  const n = el('div', { class: `toast ${type}` }, message);
+  $('#toast-root').append(n);
+  setTimeout(() => n.remove(), timeout);
 }
 
 function hostOf(url) {
@@ -74,7 +75,7 @@ function hostOf(url) {
 
 let modalOpen = 0;
 
-function modal({ title, body, actions, width }) {
+function modal({ title, body, actions, width, bind }) {
   return new Promise((resolve) => {
     const msg = el('div', { class: 'message error', hidden: true });
     const ctx = {
@@ -90,6 +91,7 @@ function modal({ title, body, actions, width }) {
       },
       close: (v) => close(v),
     };
+    if (bind) bind(ctx);
     const buttons = actions.map((a) => {
       const b = el('button', {
         type: 'button',
@@ -153,12 +155,12 @@ function field(label, input, hint) {
   return el('div', { class: 'field' }, el('label', {}, label), input, hint ? el('div', { class: 'hint' }, hint) : null);
 }
 
-function confirmDialog(title, message, { danger = false, okLabel = 'Confirmar' } = {}) {
+function confirmDialog(title, message, { danger = false, okLabel = t('Confirmar') } = {}) {
   return modal({
     title,
     body: el('div', {}, message),
     actions: [
-      { label: 'Cancelar', value: false },
+      { label: t('Cancelar'), value: false },
       { label: okLabel, primary: !danger, danger, value: true, onClick: () => true },
     ],
   }).then(Boolean);
@@ -173,13 +175,13 @@ function promptDialog(title, label, value = '', { hint, okLabel = 'OK', select }
     title,
     body: field(label, input, hint),
     actions: [
-      { label: 'Cancelar' },
+      { label: t('Cancelar') },
       {
         label: okLabel,
         primary: true,
         onClick: () => {
           const v = input.value.trim();
-          if (!v) throw new Error('Campo obrigatório.');
+          if (!v) throw new Error(t('Campo obrigatório.'));
           return v;
         },
       },
@@ -227,6 +229,15 @@ function rows() {
   return rowsCache.value;
 }
 
+const collators = new Map();
+function collator(baseOnly) {
+  const id = `${I18n.locale()}|${baseOnly}`;
+  if (!collators.has(id)) {
+    collators.set(id, new Intl.Collator(I18n.locale(), baseOnly ? { numeric: true, sensitivity: 'base' } : { numeric: true }));
+  }
+  return collators.get(id);
+}
+
 function computeRows() {
   const f = state.filter.toLowerCase();
   const folders = state.folders
@@ -236,14 +247,19 @@ function computeRows() {
     .filter((x) => !f || x.name.toLowerCase().includes(f))
     .map((x) => ({ type: 'file', ...x }));
   const { key, dir } = state.sort;
+  // Collator reaproveitado: localeCompare com locale cria um a cada chamada.
+  const coll = collator(true);
   const cmp = (a, b) => {
     const va = a[key] ?? '';
     const vb = b[key] ?? '';
     if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * dir;
-    return String(va).localeCompare(String(vb), 'pt-BR', { numeric: true, sensitivity: 'base' }) * dir;
+    return coll.compare(String(va), String(vb)) * dir;
   };
   if (key === 'name') folders.sort(cmp);
-  else folders.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { numeric: true }));
+  else {
+    const byName = collator(false);
+    folders.sort((a, b) => byName.compare(a.name, b.name));
+  }
   files.sort(cmp);
   return [...folders, ...files];
 }
@@ -290,7 +306,7 @@ function renderAccounts() {
   const list = $('#account-list');
   list.replaceChildren();
   if (!state.accounts.length) {
-    list.append(el('li', { class: 'side-note' }, 'Nenhuma conta cadastrada. Clique em + para adicionar.'));
+    list.append(el('li', { class: 'side-note' }, t('Nenhuma conta cadastrada. Clique em + para adicionar.')));
     return;
   }
   for (const a of state.accounts) {
@@ -303,10 +319,10 @@ function renderAccounts() {
         oncontextmenu: (e) => {
           e.preventDefault();
           showMenu(e, [
-            { label: 'Editar conta…', onClick: () => editAccount(a) },
-            { label: 'Copiar Access Key ID', onClick: () => copyText(a.accessKeyId) },
+            { label: t('Editar conta…'), onClick: () => editAccount(a) },
+            { label: t('Copiar Access Key ID'), onClick: () => copyText(a.accessKeyId) },
             '-',
-            { label: 'Remover conta', danger: true, onClick: () => deleteAccount(a) },
+            { label: t('Remover conta'), danger: true, onClick: () => deleteAccount(a) },
           ]);
         },
       },
@@ -315,8 +331,8 @@ function renderAccounts() {
         el('div', { class: 'side-title' }, a.name),
         el('div', { class: 'side-sub' }, `${maskKey(a.accessKeyId)} · ${sub}`)),
       el('span', { class: 'side-tools' },
-        el('button', { class: 'icon-btn', title: 'Editar', onclick: (e) => { e.stopPropagation(); editAccount(a); } }, '✎'),
-        el('button', { class: 'icon-btn', title: 'Remover', onclick: (e) => { e.stopPropagation(); deleteAccount(a); } }, '×')))
+        el('button', { class: 'icon-btn', title: t('Editar'), onclick: (e) => { e.stopPropagation(); editAccount(a); } }, '✎'),
+        el('button', { class: 'icon-btn', title: t('Remover'), onclick: (e) => { e.stopPropagation(); deleteAccount(a); } }, '×')))
     );
   }
 }
@@ -326,33 +342,33 @@ const maskKey = (k) => (k && k.length > 8 ? `${k.slice(0, 4)}…${k.slice(-4)}` 
 function editAccount(existing) {
   const a = existing || {};
   const isEdit = !!existing;
-  const name = el('input', { class: 'input', value: a.name || '', placeholder: 'Ex.: Produção, Cliente X' });
+  const name = el('input', { class: 'input', value: a.name || '', placeholder: t('Ex.: Produção, Cliente X') });
   const akid = el('input', { class: 'input', value: a.accessKeyId || '', placeholder: 'AKIA…', spellcheck: false });
   const secret = el('input', {
     class: 'input',
     type: 'password',
     spellcheck: false,
-    placeholder: isEdit ? '•••••••• (deixe em branco para manter)' : 'Secret Access Key',
+    placeholder: isEdit ? t('•••••••• (deixe em branco para manter)') : 'Secret Access Key',
   });
   const reveal = el('button', {
     type: 'button',
     class: 'btn ghost small reveal',
     onclick: () => {
       secret.type = secret.type === 'password' ? 'text' : 'password';
-      reveal.textContent = secret.type === 'password' ? 'Mostrar' : 'Ocultar';
+      reveal.textContent = secret.type === 'password' ? t('Mostrar') : t('Ocultar');
     },
-  }, 'Mostrar');
+  }, t('Mostrar'));
   const token = el('textarea', {
     rows: 3,
     spellcheck: false,
-    placeholder: a.hasSessionToken ? '(token salvo — deixe em branco para manter)' : 'Opcional — para credenciais temporárias (STS)',
+    placeholder: a.hasSessionToken ? t('(token salvo — deixe em branco para manter)') : t('Opcional — para credenciais temporárias (STS)'),
   });
   const clearToken = el('input', { type: 'checkbox' });
   const region = el('input', { class: 'input', value: a.region || 'us-east-1', list: 'regions', spellcheck: false });
   const endpoint = el('input', {
     class: 'input',
     value: a.endpoint || '',
-    placeholder: 'https://s3.exemplo.com (opcional)',
+    placeholder: t('https://s3.exemplo.com (opcional)'),
     spellcheck: false,
   });
   const pathStyle = el('input', { type: 'checkbox', checked: !!a.forcePathStyle });
@@ -370,43 +386,43 @@ function editAccount(existing) {
   });
 
   const advanced = el('details', { open: !!(a.endpoint || a.hasSessionToken || a.forcePathStyle) },
-    el('summary', {}, 'Opções avançadas (Session Token, endpoint compatível com S3)'),
+    el('summary', {}, t('Opções avançadas (Session Token, endpoint compatível com S3)')),
     el('div', { class: 'modal-body', style: 'padding:12px 0 0' },
       field('Session Token', token),
-      a.hasSessionToken ? el('label', { class: 'check' }, clearToken, 'Remover session token salvo') : null,
-      field('Endpoint customizado', endpoint, 'Para MinIO, Cloudflare R2, Wasabi, DigitalOcean Spaces, Backblaze B2 etc. Deixe vazio para AWS.'),
-      el('label', { class: 'check' }, pathStyle, 'Forçar path-style (endpoint/bucket/chave)')));
+      a.hasSessionToken ? el('label', { class: 'check' }, clearToken, t('Remover session token salvo')) : null,
+      field(t('Endpoint customizado'), endpoint, t('Para MinIO, Cloudflare R2, Wasabi, DigitalOcean Spaces, Backblaze B2 etc. Deixe vazio para AWS.')),
+      el('label', { class: 'check' }, pathStyle, t('Forçar path-style (endpoint/bucket/chave)'))));
 
   const body = el('div', { class: 'modal-body', style: 'padding:0' },
-    field('Nome da conta', name),
+    field(t('Nome da conta'), name),
     field('Access Key ID', akid),
     field('Secret Access Key', el('div', { class: 'input-wrap' }, secret, reveal),
-      'Armazenada criptografada no seu computador (Windows DPAPI via Electron safeStorage).'),
-    field('Região padrão', region),
+      t('Armazenada criptografada no seu computador (Windows DPAPI via Electron safeStorage).')),
+    field(t('Região padrão'), region),
     advanced);
 
   return modal({
-    title: isEdit ? 'Editar conta' : 'Nova conta AWS',
+    title: isEdit ? t('Editar conta') : t('Nova conta AWS'),
     width: 540,
     body,
     actions: [
       {
-        label: 'Testar conexão',
+        label: t('Testar conexão'),
         left: true,
         onClick: async (ctx) => {
-          ctx.info('Testando…');
+          ctx.info(t('Testando…'));
           const r = await api.accounts.test(collect());
           ctx.info(r.message, 'ok');
           return false;
         },
       },
-      { label: 'Cancelar' },
+      { label: t('Cancelar') },
       {
-        label: 'Salvar',
+        label: t('Salvar'),
         primary: true,
         onClick: async () => {
           const saved = await api.accounts.save(collect());
-          toast(`Conta "${saved.name}" salva.`, 'ok');
+          toast(t('Conta "{name}" salva.', { name: saved.name }), 'ok');
           if (isEdit && saved.id === state.accountId) {
             await loadAccounts(saved.id);
             loadBuckets();
@@ -421,16 +437,16 @@ function editAccount(existing) {
 }
 
 async function deleteAccount(a) {
-  const ok = await confirmDialog('Remover conta', `Remover a conta "${a.name}" deste aplicativo? Nada será apagado na AWS.`, {
+  const ok = await confirmDialog(t('Remover conta'), t('Remover a conta "{name}" deste aplicativo? Nada será apagado na AWS.', { name: a.name }), {
     danger: true,
-    okLabel: 'Remover',
+    okLabel: t('Remover'),
   });
   if (!ok) return;
   try {
     await api.accounts.remove(a.id);
     if (state.accountId === a.id) state.accountId = null;
     await loadAccounts();
-    toast('Conta removida.', 'ok');
+    toast(t('Conta removida.'), 'ok');
   } catch (err) {
     toast(err.message, 'error');
   }
@@ -470,31 +486,31 @@ function renderBuckets() {
   $('#btn-refresh-buckets').disabled = !hasAcc;
   $('#btn-add-external').disabled = !hasAcc;
   if (!hasAcc) {
-    list.append(el('div', { class: 'side-note' }, 'Selecione ou cadastre uma conta.'));
+    list.append(el('div', { class: 'side-note' }, t('Selecione ou cadastre uma conta.')));
     return;
   }
   const f = state.bucketFilter.toLowerCase();
   if (state.bucketsLoading) {
-    list.append(el('div', { class: 'side-note' }, el('span', { class: 'spinner' }), ' Carregando…'));
+    list.append(el('div', { class: 'side-note' }, el('span', { class: 'spinner' }), ' ', t('Carregando…')));
   } else if (state.ownedError) {
-    list.append(el('div', { class: 'side-note error', title: state.ownedError }, `Não foi possível listar buckets: ${state.ownedError}`));
+    list.append(el('div', { class: 'side-note error', title: state.ownedError }, t('Não foi possível listar buckets: {error}', { error: state.ownedError })));
   } else {
     const owned = state.owned.filter((b) => !f || b.name.toLowerCase().includes(f));
-    if (!owned.length) list.append(el('div', { class: 'side-note' }, state.owned.length ? 'Nenhum resultado.' : 'Nenhum bucket.'));
+    if (!owned.length) list.append(el('div', { class: 'side-note' }, state.owned.length ? t('Nenhum resultado.') : t('Nenhum bucket.')));
     for (const b of owned) {
       list.append(
         el('div', {
           class: `side-item ${isActiveBucket(b.name, false) ? 'active' : ''}`,
-          title: `${b.name}${b.region ? `\nRegião: ${b.region}` : ''}${b.creationDate ? `\nCriado em ${formatDate(b.creationDate)}` : ''}`,
+          title: `${b.name}${b.region ? `\n${t('Região: {region}', { region: b.region })}` : ''}${b.creationDate ? `\n${t('Criado em {date}', { date: formatDate(b.creationDate) })}` : ''}`,
           onclick: () => selectBucket(b.name, null),
           oncontextmenu: (e) => {
             e.preventDefault();
             showMenu(e, [
-              { label: 'Abrir', onClick: () => selectBucket(b.name, null) },
-              { label: 'Copiar nome', onClick: () => copyText(b.name) },
-              { label: 'Copiar ARN', onClick: () => copyText(`arn:aws:s3:::${b.name}`) },
+              { label: t('Abrir'), onClick: () => selectBucket(b.name, null) },
+              { label: t('Copiar nome'), onClick: () => copyText(b.name) },
+              { label: t('Copiar ARN'), onClick: () => copyText(`arn:aws:s3:::${b.name}`) },
               '-',
-              { label: 'Excluir bucket…', danger: true, onClick: () => deleteBucket(b.name) },
+              { label: t('Excluir bucket…'), danger: true, onClick: () => deleteBucket(b.name) },
             ]);
           },
         },
@@ -507,22 +523,22 @@ function renderBuckets() {
   const externals = state.external.filter((b) => !f || b.name.toLowerCase().includes(f) || (b.label || '').toLowerCase().includes(f));
   if (!externals.length) {
     ext.append(el('div', { class: 'side-note' },
-      state.external.length ? 'Nenhum resultado.' : 'Buckets de outras contas ou sem permissão de listagem. Clique em + para adicionar.'));
+      state.external.length ? t('Nenhum resultado.') : t('Buckets de outras contas ou sem permissão de listagem. Clique em + para adicionar.')));
   }
   for (const b of externals) {
     ext.append(
       el('div', {
         class: `side-item ${isActiveBucket(b.name, true) ? 'active' : ''}`,
-        title: `${b.name}${b.prefix ? `/${b.prefix}` : ''}${b.region ? `\nRegião: ${b.region}` : ''}`,
+        title: `${b.name}${b.prefix ? `/${b.prefix}` : ''}${b.region ? `\n${t('Região: {region}', { region: b.region })}` : ''}`,
         onclick: () => selectBucket(b.name, b),
         oncontextmenu: (e) => {
           e.preventDefault();
           showMenu(e, [
-            { label: 'Abrir', onClick: () => selectBucket(b.name, b) },
-            { label: 'Editar…', onClick: () => editExternal(b) },
-            { label: 'Copiar S3 URI', onClick: () => copyText(`s3://${b.name}/${b.prefix || ''}`) },
+            { label: t('Abrir'), onClick: () => selectBucket(b.name, b) },
+            { label: t('Editar…'), onClick: () => editExternal(b) },
+            { label: t('Copiar S3 URI'), onClick: () => copyText(`s3://${b.name}/${b.prefix || ''}`) },
             '-',
-            { label: 'Remover da lista', danger: true, onClick: () => removeExternal(b) },
+            { label: t('Remover da lista'), danger: true, onClick: () => removeExternal(b) },
           ]);
         },
       },
@@ -531,8 +547,8 @@ function renderBuckets() {
         el('div', { class: 'side-title' }, b.label || b.name),
         el('div', { class: 'side-sub' }, [b.label ? b.name : null, b.prefix ? `/${b.prefix}` : null, b.region || null].filter(Boolean).join(' · ') || 'external')),
       el('span', { class: 'side-tools' },
-        el('button', { class: 'icon-btn', title: 'Editar', onclick: (e) => { e.stopPropagation(); editExternal(b); } }, '✎'),
-        el('button', { class: 'icon-btn', title: 'Remover da lista', onclick: (e) => { e.stopPropagation(); removeExternal(b); } }, '×')))
+        el('button', { class: 'icon-btn', title: t('Editar'), onclick: (e) => { e.stopPropagation(); editExternal(b); } }, '✎'),
+        el('button', { class: 'icon-btn', title: t('Remover da lista'), onclick: (e) => { e.stopPropagation(); removeExternal(b); } }, '×')))
     );
   }
 }
@@ -551,26 +567,26 @@ function editExternal(existing) {
   const name = el('input', {
     class: 'input',
     value: b.name || '',
-    placeholder: 'meu-bucket ou s3://meu-bucket/pasta/',
+    placeholder: t('meu-bucket ou s3://meu-bucket/pasta/'),
     spellcheck: false,
     disabled: !!existing,
   });
-  const label = el('input', { class: 'input', value: b.label || '', placeholder: 'Opcional' });
-  const region = el('input', { class: 'input', value: b.region || '', list: 'regions', placeholder: 'Detectar automaticamente', spellcheck: false });
-  const prefix = el('input', { class: 'input', value: b.prefix || '', placeholder: 'Opcional — ex.: equipe/dados/', spellcheck: false });
+  const label = el('input', { class: 'input', value: b.label || '', placeholder: t('Opcional') });
+  const region = el('input', { class: 'input', value: b.region || '', list: 'regions', placeholder: t('Detectar automaticamente'), spellcheck: false });
+  const prefix = el('input', { class: 'input', value: b.prefix || '', placeholder: t('Opcional — ex.: equipe/dados/'), spellcheck: false });
   return modal({
-    title: existing ? 'Editar bucket externo' : 'Adicionar bucket externo',
+    title: existing ? t('Editar bucket externo') : t('Adicionar bucket externo'),
     width: 500,
     body: el('div', { class: 'modal-body', style: 'padding:0' },
       el('div', { class: 'message info' },
-        'Use para buckets de outras contas AWS (compartilhados via bucket policy) ou quando suas credenciais não têm permissão s3:ListAllMyBuckets.'),
-      field('Bucket', name, 'Aceita nome, s3://bucket/prefixo ou ARN.'),
-      field('Apelido', label),
-      el('div', { class: 'row' }, field('Região', region), field('Prefixo inicial', prefix, 'Útil quando o acesso é restrito a uma pasta.'))),
+        t('Use para buckets de outras contas AWS (compartilhados via bucket policy) ou quando suas credenciais não têm permissão s3:ListAllMyBuckets.')),
+      field('Bucket', name, t('Aceita nome, s3://bucket/prefixo ou ARN.')),
+      field(t('Apelido'), label),
+      el('div', { class: 'row' }, field(t('Região'), region), field(t('Prefixo inicial'), prefix, t('Útil quando o acesso é restrito a uma pasta.')))),
     actions: [
-      { label: 'Cancelar' },
+      { label: t('Cancelar') },
       {
-        label: existing ? 'Salvar' : 'Adicionar',
+        label: existing ? t('Salvar') : t('Adicionar'),
         primary: true,
         onClick: async () => {
           const acc = await api.external.add(state.accountId, {
@@ -581,7 +597,7 @@ function editExternal(existing) {
           });
           state.external = acc.externalBuckets;
           renderBuckets();
-          toast('Bucket externo salvo.', 'ok');
+          toast(t('Bucket externo salvo.'), 'ok');
           return true;
         },
       },
@@ -590,8 +606,8 @@ function editExternal(existing) {
 }
 
 async function removeExternal(b) {
-  const ok = await confirmDialog('Remover bucket externo', `Remover "${b.name}" da lista? O bucket não será alterado.`, {
-    okLabel: 'Remover',
+  const ok = await confirmDialog(t('Remover bucket externo'), t('Remover "{name}" da lista? O bucket não será alterado.', { name: b.name }), {
+    okLabel: t('Remover'),
     danger: true,
   });
   if (!ok) return;
@@ -611,23 +627,23 @@ async function removeExternal(b) {
 function createBucket() {
   const acc = currentAccount();
   if (!acc) return;
-  const name = el('input', { class: 'input', placeholder: 'nome-do-bucket', spellcheck: false });
+  const name = el('input', { class: 'input', placeholder: t('nome-do-bucket'), spellcheck: false });
   const region = el('input', { class: 'input', value: acc.region, list: 'regions', spellcheck: false });
   return modal({
-    title: 'Criar bucket',
+    title: t('Criar bucket'),
     body: el('div', { class: 'modal-body', style: 'padding:0' },
-      field('Nome', name, '3–63 caracteres: letras minúsculas, números, hífens e pontos. Nomes são globais.'),
-      field('Região', region)),
+      field(t('Nome'), name, t('3–63 caracteres: letras minúsculas, números, hífens e pontos. Nomes são globais.')),
+      field(t('Região'), region)),
     actions: [
-      { label: 'Cancelar' },
+      { label: t('Cancelar') },
       {
-        label: 'Criar',
+        label: t('Criar'),
         primary: true,
         onClick: async () => {
           const n = name.value.trim();
-          if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(n)) throw new Error('Nome de bucket inválido.');
+          if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(n)) throw new Error(t('Nome de bucket inválido.'));
           await api.s3.createBucket(state.accountId, n, region.value.trim());
-          toast(`Bucket "${n}" criado.`, 'ok');
+          toast(t('Bucket "{name}" criado.', { name: n }), 'ok');
           await loadBuckets();
           selectBucket(n, null);
           return true;
@@ -640,17 +656,17 @@ function createBucket() {
 async function deleteBucket(name) {
   const input = el('input', { class: 'input', placeholder: name, spellcheck: false });
   const ok = await modal({
-    title: 'Excluir bucket',
+    title: t('Excluir bucket'),
     body: el('div', { class: 'modal-body', style: 'padding:0' },
-      el('div', {}, 'O bucket precisa estar vazio. Esta ação não pode ser desfeita.'),
-      field(`Digite "${name}" para confirmar`, input)),
+      el('div', {}, t('O bucket precisa estar vazio. Esta ação não pode ser desfeita.')),
+      field(t('Digite "{name}" para confirmar', { name }), input)),
     actions: [
-      { label: 'Cancelar' },
+      { label: t('Cancelar') },
       {
-        label: 'Excluir bucket',
+        label: t('Excluir bucket'),
         danger: true,
         onClick: async () => {
-          if (input.value.trim() !== name) throw new Error('O nome digitado não confere.');
+          if (input.value.trim() !== name) throw new Error(t('O nome digitado não confere.'));
           await api.s3.deleteBucket(state.accountId, name);
           return true;
         },
@@ -658,7 +674,7 @@ async function deleteBucket(name) {
     ],
   });
   if (!ok) return;
-  toast(`Bucket "${name}" excluído.`, 'ok');
+  toast(t('Bucket "{name}" excluído.', { name }), 'ok');
   if (isActiveBucket(name, false)) {
     state.bucket = null;
     renderObjects();
@@ -718,7 +734,7 @@ async function loadObjects(append = false) {
   } catch (err) {
     if (seq !== loadSeq) return;
     // erro depois de já ter itens: mantém o que veio e avisa
-    if (state.files.length || state.folders.length) toast(`Carregamento interrompido: ${err.message}`, 'error');
+    if (state.files.length || state.folders.length) toast(t('Carregamento interrompido: {error}', { error: err.message }), 'error');
     else state.error = err.message;
   } finally {
     if (seq === loadSeq) {
@@ -737,7 +753,7 @@ function stopLoading() {
   state.autoLoading = false;
   renderObjects();
   const n = state.files.length + state.folders.length;
-  toast(`Carregamento parado em ${n.toLocaleString('pt-BR')} itens. Role até o fim para carregar mais.`, 'info', 4000);
+  toast(t('Carregamento parado em {n} itens. Role até o fim para carregar mais.', { n: formatNum(n) }), 'info', 4000);
 }
 
 function renderLoadProgress() {
@@ -746,8 +762,8 @@ function renderLoadProgress() {
   if (banner.hidden) return;
   const n = state.files.length + state.folders.length;
   $('#load-banner-text').textContent = n
-    ? `Carregando todos os objetos… ${n.toLocaleString('pt-BR')} itens até agora`
-    : 'Carregando objetos…';
+    ? t('Carregando todos os objetos… {n} itens até agora', { n: formatNum(n) })
+    : t('Carregando objetos…');
 }
 
 // Rolagem infinita: perto do fim da lista (ou se a lista nem enche a tela),
@@ -762,7 +778,7 @@ function renderBreadcrumb() {
   const bc = $('#breadcrumb');
   bc.replaceChildren();
   if (!state.bucket) {
-    bc.append(el('span', { class: 'crumb-sep' }, state.accountId ? 'Selecione um bucket' : 'Cadastre uma conta para começar'));
+    bc.append(el('span', { class: 'crumb-sep' }, state.accountId ? t('Selecione um bucket') : t('Cadastre uma conta para começar')));
     return;
   }
   bc.append(el('button', { class: 'crumb root', onclick: () => navigate('') }, state.bucket.name));
@@ -801,17 +817,17 @@ function renderObjects() {
     clearRows();
     empty.hidden = false;
     empty.append(
-      el('h3', {}, state.accountId ? 'Nenhum bucket selecionado' : 'Bem-vindo ao KAWS File Manager'),
+      el('h3', {}, state.accountId ? t('Nenhum bucket selecionado') : t('Bem-vindo ao KAWS File Manager')),
       el('div', {}, state.accountId
-        ? 'Escolha um bucket na barra lateral ou adicione um bucket externo.'
-        : 'Adicione uma conta com Access Key ID e Secret Access Key para começar.'),
-      state.accountId ? null : el('p', {}, el('button', { class: 'btn primary', onclick: () => editAccount() }, 'Adicionar conta'))
+        ? t('Escolha um bucket na barra lateral ou adicione um bucket externo.')
+        : t('Adicione uma conta com Access Key ID e Secret Access Key para começar.')),
+      state.accountId ? null : el('p', {}, el('button', { class: 'btn primary', onclick: () => editAccount() }, t('Adicionar conta')))
     );
   } else if (state.error) {
     clearRows();
     empty.hidden = false;
     empty.className = 'empty error';
-    empty.append(el('h3', {}, 'Erro ao listar objetos'), el('div', {}, state.error));
+    empty.append(el('h3', {}, t('Erro ao listar objetos')), el('div', {}, state.error));
   } else {
     list = rows();
     if (VIRTUAL.list !== list) VIRTUAL.list = list;
@@ -819,13 +835,13 @@ function renderObjects() {
     if (!list.length && !state.loading) {
       empty.hidden = false;
       empty.append(
-        el('h3', {}, state.filter ? 'Nenhum item corresponde ao filtro' : 'Pasta vazia'),
-        el('div', {}, state.filter ? '' : 'Arraste arquivos ou pastas aqui para enviar.')
+        el('h3', {}, state.filter ? t('Nenhum item corresponde ao filtro') : t('Pasta vazia')),
+        el('div', {}, state.filter ? '' : t('Arraste arquivos ou pastas aqui para enviar.'))
       );
     }
     if (state.loading && !list.length) {
       empty.hidden = false;
-      empty.append(el('span', { class: 'spinner' }), ' Carregando…');
+      empty.append(el('span', { class: 'spinner' }), ' ', t('Carregando…'));
     }
   }
   // indicador no fim da lista ao carregar a próxima página pela rolagem
@@ -878,14 +894,20 @@ function renderVisibleRows(force = false) {
   }
 }
 
-let scrollRaf = 0;
+// Agrupa eventos de rolagem por quadro. O timer de reserva cobre o caso de o
+// requestAnimationFrame não disparar (janela encoberta ou em segundo plano).
+let scrollPending = false;
 function onTableScroll() {
-  if (scrollRaf) return;
-  scrollRaf = requestAnimationFrame(() => {
-    scrollRaf = 0;
+  if (scrollPending) return;
+  scrollPending = true;
+  const run = () => {
+    if (!scrollPending) return;
+    scrollPending = false;
     renderVisibleRows();
     maybeLoadMore();
-  });
+  };
+  requestAnimationFrame(run);
+  setTimeout(run, 50);
 }
 
 function renderRow(r) {
@@ -908,7 +930,7 @@ function renderRow(r) {
   el('td', { title: r.key }, el('span', { class: 'name-cell' }, icon(isFolder ? 'folder' : 'file'), el('span', { class: 'label' }, isFolder ? `${r.name}/` : r.name))),
   el('td', { class: 'num' }, isFolder ? '—' : formatSize(r.size)),
   el('td', { class: 'muted' }, isFolder ? '' : formatDate(r.lastModified)),
-  el('td', { class: 'muted' }, isFolder ? 'Pasta' : r.storageClass));
+  el('td', { class: 'muted' }, isFolder ? t('Pasta') : r.storageClass));
   rowEls.set(r.key, { tr, cb });
   return tr;
 }
@@ -983,6 +1005,7 @@ function updateChrome() {
   });
   $('#btn-up').disabled = !hasBucket || !state.prefix;
   $('#btn-refresh').disabled = !hasBucket;
+  $('#btn-refresh').classList.toggle('busy', !!state.loading);
   $('#object-filter').disabled = !hasBucket;
 
   const list = rows();
@@ -995,10 +1018,10 @@ function updateChrome() {
   sb.replaceChildren();
   if (hasBucket) {
     const total = state.files.reduce((s, f) => s + f.size, 0);
-    sb.append(el('span', {}, `${state.folders.length} pasta(s), ${state.files.length} arquivo(s) · ${formatSize(total)}${state.nextToken ? ' (parcial — role até o fim para carregar mais)' : ''}`));
+    sb.append(el('span', {}, `${t('{folders} pasta(s), {files} arquivo(s)', { folders: formatNum(state.folders.length), files: formatNum(state.files.length) })} · ${formatSize(total)}${state.nextToken ? ` ${t('(parcial — role até o fim para carregar mais)')}` : ''}`));
     if (sel.length) {
       const selSize = sel.reduce((s, r) => s + (r.size || 0), 0);
-      sb.append(el('span', {}, `${sel.length} selecionado(s)${selSize ? ` · ${formatSize(selSize)}` : ''}`));
+      sb.append(el('span', {}, `${t('{n} selecionado(s)', { n: formatNum(sel.length) })}${selSize ? ` · ${formatSize(selSize)}` : ''}`));
     }
     sb.append(el('span', { style: 'margin-left:auto' }, `s3://${state.bucket.name}/${state.prefix}`));
   }
@@ -1006,7 +1029,7 @@ function updateChrome() {
 
 // ------------------------------------------------------------ actions
 
-async function copyText(text, label = 'Copiado para a área de transferência.') {
+async function copyText(text, label = t('Copiado para a área de transferência.')) {
   try {
     await api.copy(text);
     toast(label, 'ok', 2500);
@@ -1021,8 +1044,8 @@ async function startUpload(paths) {
   openTransfers();
   try {
     const r = await api.s3.upload(target.accountId, target.bucket, target.prefix, paths);
-    if (r.failed) toast(`Upload concluído com ${r.failed} erro(s) de ${r.total}.`, 'error');
-    else if (r.ok) toast(`${r.ok} arquivo(s) enviado(s).`, 'ok');
+    if (r.failed) toast(t('Upload concluído com {failed} erro(s) de {total}.', { failed: r.failed, total: r.total }), 'error');
+    else if (r.ok) toast(t('{n} arquivo(s) enviado(s).', { n: r.ok }), 'ok');
   } catch (err) {
     toast(err.message, 'error');
   }
@@ -1051,11 +1074,11 @@ async function doDownload(items = selectedRows()) {
     );
     const r = await promise;
     if (r.canceled) return;
-    if (r.failed) toast(`Download concluído com ${r.failed} erro(s) de ${r.total}.`, 'error');
+    if (r.failed) toast(t('Download concluído com {failed} erro(s) de {total}.', { failed: r.failed, total: r.total }), 'error');
     else {
-      const t = el('div', {}, `${r.ok} arquivo(s) baixado(s). `,
-        el('button', { class: 'btn small', onclick: () => api.showItem(r.destination) }, 'Mostrar na pasta'));
-      toast(t, 'ok', 7000);
+      const msg = el('div', {}, `${t('{n} arquivo(s) baixado(s).', { n: r.ok })} `,
+        el('button', { class: 'btn small', onclick: () => api.showItem(r.destination) }, t('Mostrar na pasta')));
+      toast(msg, 'ok', 7000);
     }
   } catch (err) {
     toast(err.message, 'error');
@@ -1067,17 +1090,17 @@ async function doDelete(items = selectedRows()) {
   const folders = items.filter((r) => r.type === 'folder').length;
   const files = items.length - folders;
   const parts = [];
-  if (files) parts.push(`${files} arquivo(s)`);
-  if (folders) parts.push(`${folders} pasta(s) com todo o conteúdo`);
-  const ok = await confirmDialog('Excluir', `Excluir permanentemente ${parts.join(' e ')}? Esta ação não pode ser desfeita (exceto se o versionamento estiver ativo no bucket).`, {
+  if (files) parts.push(t('{n} arquivo(s)', { n: files }));
+  if (folders) parts.push(t('{n} pasta(s) com todo o conteúdo', { n: folders }));
+  const ok = await confirmDialog(t('Excluir'), t('Excluir permanentemente {items}? Esta ação não pode ser desfeita (exceto se o versionamento estiver ativo no bucket).', { items: parts.join(t(' e ')) }), {
     danger: true,
-    okLabel: 'Excluir',
+    okLabel: t('Excluir'),
   });
   if (!ok) return;
   try {
     const r = await api.s3.remove(state.accountId, state.bucket.name, items.map((x) => ({ key: x.key, isFolder: x.type === 'folder' })));
-    if (r.errors.length) toast(`${r.deleted} objeto(s) excluído(s), ${r.errors.length} erro(s): ${r.errors[0]}`, 'error', 8000);
-    else toast(`${r.deleted} objeto(s) excluído(s).`, 'ok');
+    if (r.errors.length) toast(t('{n} objeto(s) excluído(s), {errors} erro(s): {first}', { n: r.deleted, errors: r.errors.length, first: r.errors[0] }), 'error', 8000);
+    else toast(t('{n} objeto(s) excluído(s).', { n: r.deleted }), 'ok');
   } catch (err) {
     toast(err.message, 'error');
   }
@@ -1085,7 +1108,7 @@ async function doDelete(items = selectedRows()) {
 }
 
 async function doNewFolder() {
-  const name = await promptDialog('Nova pasta', 'Nome da pasta', '', { okLabel: 'Criar', hint: 'Use "/" para criar subpastas de uma vez.' });
+  const name = await promptDialog(t('Nova pasta'), t('Nome da pasta'), '', { okLabel: t('Criar'), hint: t('Use "/" para criar subpastas de uma vez.') });
   if (!name) return;
   try {
     await api.s3.createFolder(state.accountId, state.bucket.name, state.prefix, name);
@@ -1098,15 +1121,15 @@ async function doNewFolder() {
 async function doRename(r = selectedRows()[0]) {
   if (!r || r.type !== 'file') return;
   const dot = r.name.lastIndexOf('.');
-  const newName = await promptDialog('Renomear / mover', 'Novo nome', r.name, {
-    okLabel: 'Renomear',
-    hint: `Relativo a "${state.prefix || '/'}". Inclua "/" para mover para outra pasta.`,
+  const newName = await promptDialog(t('Renomear / mover'), t('Novo nome'), r.name, {
+    okLabel: t('Renomear'),
+    hint: t('Relativo a "{prefix}". Inclua "/" para mover para outra pasta.', { prefix: state.prefix || '/' }),
     select: [0, dot > 0 ? dot : r.name.length],
   });
   if (!newName || newName === r.name) return;
   try {
     await api.s3.rename(state.accountId, state.bucket.name, r.key, state.prefix + newName.replace(/^\/+/, ''));
-    toast('Objeto renomeado.', 'ok');
+    toast(t('Objeto renomeado.'), 'ok');
     loadObjects();
   } catch (err) {
     toast(err.message, 'error');
@@ -1117,25 +1140,25 @@ function doPresign(r = selectedRows()[0]) {
   if (!r || r.type !== 'file') return;
   const expiry = el('select', {},
     [['900', '15 minutos'], ['3600', '1 hora'], ['21600', '6 horas'], ['86400', '24 horas'], ['604800', '7 dias (máximo)']]
-      .map(([v, l]) => el('option', { value: v, selected: v === '3600' }, l)));
-  const out = el('textarea', { rows: 5, readonly: true, placeholder: 'Clique em "Gerar link"' });
+      .map(([v, l]) => el('option', { value: v, selected: v === '3600' }, t(l))));
+  const out = el('textarea', { rows: 5, readonly: true, placeholder: t('Clique em "Gerar e copiar"') });
   return modal({
-    title: 'Link temporário (pre-signed URL)',
+    title: t('Link temporário (pre-signed URL)'),
     width: 560,
     body: el('div', { class: 'modal-body', style: 'padding:0' },
       el('div', { class: 'side-sub' }, r.key),
-      field('Validade', expiry, 'Credenciais temporárias (Session Token) podem expirar antes.'),
+      field(t('Validade'), expiry, t('Credenciais temporárias (Session Token) podem expirar antes.')),
       field('URL', out)),
     actions: [
-      { label: 'Fechar' },
+      { label: t('Fechar') },
       {
-        label: 'Gerar e copiar',
+        label: t('Gerar e copiar'),
         primary: true,
         onClick: async (ctx) => {
           const url = await api.s3.presign(state.accountId, state.bucket.name, r.key, Number(expiry.value));
           out.value = url;
           await api.copy(url);
-          ctx.info('Link copiado para a área de transferência.', 'ok');
+          ctx.info(t('Link copiado para a área de transferência.'), 'ok');
           return false;
         },
       },
@@ -1148,26 +1171,26 @@ async function doProps(r = selectedRows()[0]) {
   try {
     const h = await api.s3.head(state.accountId, state.bucket.name, r.key);
     const entries = [
-      ['Chave', h.key],
+      [t('Chave'), h.key],
       ['Bucket', h.bucket],
-      ['Região', h.region],
+      [t('Região'), h.region],
       ['S3 URI', `s3://${h.bucket}/${h.key}`],
-      ['Tamanho', `${formatSize(h.size)} (${(h.size ?? 0).toLocaleString('pt-BR')} bytes)`],
+      [t('Tamanho'), `${formatSize(h.size)} (${formatNum(h.size)} bytes)`],
       ['Content-Type', h.contentType],
-      ['Modificado', formatDate(h.lastModified)],
+      [t('Modificado'), formatDate(h.lastModified)],
       ['ETag', h.etag],
-      ['Classe', h.storageClass],
+      [t('Classe'), h.storageClass],
       ['Version ID', h.versionId],
-      ['Criptografia', h.serverSideEncryption],
+      [t('Criptografia'), h.serverSideEncryption],
       ['Cache-Control', h.cacheControl],
       ['Content-Encoding', h.contentEncoding],
       ...Object.entries(h.metadata || {}).map(([k, v]) => [`x-amz-meta-${k}`, v]),
     ].filter(([, v]) => v != null && v !== '');
     await modal({
-      title: 'Propriedades',
+      title: t('Propriedades'),
       width: 600,
       body: el('dl', { class: 'kv' }, entries.map(([k, v]) => [el('dt', {}, k), el('dd', {}, String(v))])),
-      actions: [{ label: 'Fechar', primary: true, value: true }],
+      actions: [{ label: t('Fechar'), primary: true, value: true }],
     });
   } catch (err) {
     toast(err.message, 'error');
@@ -1235,15 +1258,15 @@ function rowMenu(e, r) {
   const single = sel.length === 1;
   const isFile = r.type === 'file';
   showMenu(e, [
-    r.type === 'folder' && single ? { label: 'Abrir', onClick: () => navigate(r.key) } : null,
-    { label: sel.length > 1 ? `Download (${sel.length})` : 'Download', onClick: () => doDownload(sel) },
-    single && isFile ? { label: 'Renomear / mover…', onClick: () => doRename(r) } : null,
-    single && isFile ? { label: 'Link temporário…', onClick: () => doPresign(r) } : null,
-    { label: 'Copiar S3 URI', onClick: () => copyUris(sel) },
-    single ? { label: 'Copiar chave', onClick: () => copyText(r.key) } : null,
-    single && isFile ? { label: 'Propriedades', onClick: () => doProps(r) } : null,
+    r.type === 'folder' && single ? { label: t('Abrir'), onClick: () => navigate(r.key) } : null,
+    { label: sel.length > 1 ? `${t(t('Download'))} (${sel.length})` : t(t('Download')), onClick: () => doDownload(sel) },
+    single && isFile ? { label: t('Renomear / mover…'), onClick: () => doRename(r) } : null,
+    single && isFile ? { label: t('Link temporário…'), onClick: () => doPresign(r) } : null,
+    { label: t('Copiar S3 URI'), onClick: () => copyUris(sel) },
+    single ? { label: t('Copiar chave'), onClick: () => copyText(r.key) } : null,
+    single && isFile ? { label: t('Propriedades'), onClick: () => doProps(r) } : null,
     '-',
-    { label: sel.length > 1 ? `Excluir (${sel.length})` : 'Excluir', danger: true, onClick: () => doDelete(sel) },
+    { label: sel.length > 1 ? `${t(t('Excluir'))} (${sel.length})` : t(t('Excluir')), danger: true, onClick: () => doDelete(sel) },
   ].filter(Boolean));
 }
 
@@ -1266,31 +1289,32 @@ function onTransfer(t) {
 }
 
 const STATUS_LABEL = { queued: 'Na fila', running: '', done: 'Concluído', error: 'Erro', canceled: 'Cancelado' };
+const statusLabel = (s) => (STATUS_LABEL[s] ? t(STATUS_LABEL[s]) : '');
 
 function renderTransfers() {
   const list = $('#transfer-list');
   const items = [...state.transfers.values()].reverse();
   const active = items.filter((t) => t.status === 'queued' || t.status === 'running').length;
   $('#transfers-title').textContent = active
-    ? `Transferências — ${active} em andamento`
-    : `Transferências${items.length ? ` (${items.length})` : ''}`;
+    ? t('Transferências — {n} em andamento', { n: active })
+    : `${t('Transferências')}${items.length ? ` (${items.length})` : ''}`;
   list.replaceChildren();
   if (!items.length) {
-    list.append(el('div', { class: 'side-note' }, 'Nenhuma transferência.'));
+    list.append(el('div', { class: 'side-note' }, t('Nenhuma transferência.')));
     return;
   }
-  for (const t of items.slice(0, 300)) {
-    const pct = t.total ? Math.min(100, Math.round((t.loaded / t.total) * 100)) : t.status === 'done' ? 100 : 0;
-    const status = t.status === 'running' ? `${pct}% · ${formatSize(t.loaded)}/${formatSize(t.total)}` : STATUS_LABEL[t.status];
-    const cancellable = t.status === 'queued' || t.status === 'running';
+  for (const tr of items.slice(0, 300)) {
+    const pct = tr.total ? Math.min(100, Math.round((tr.loaded / tr.total) * 100)) : tr.status === 'done' ? 100 : 0;
+    const status = tr.status === 'running' ? `${pct}% · ${formatSize(tr.loaded)}/${formatSize(tr.total)}` : statusLabel(tr.status);
+    const cancellable = tr.status === 'queued' || tr.status === 'running';
     list.append(
-      el('div', { class: `transfer ${t.status}`, title: t.error || `s3://${t.bucket}/${t.key}` },
-        icon(t.type === 'upload' ? 'up' : 'down', 'file'),
-        el('div', { class: 't-name' }, t.name),
+      el('div', { class: `transfer ${tr.status}`, title: tr.error || `s3://${tr.bucket}/${tr.key}` },
+        icon(tr.type === 'upload' ? 'up' : 'down', 'file'),
+        el('div', { class: 't-name' }, tr.name),
         el('div', { class: 'bar' }, el('span', { style: `width:${pct}%` })),
-        el('div', { class: 't-status' }, t.status === 'error' ? 'Erro' : status),
+        el('div', { class: 't-status' }, tr.status === 'error' ? t('Erro') : status),
         cancellable
-          ? el('button', { class: 'icon-btn', title: 'Cancelar', onclick: () => api.cancelTransfer(t.id) }, '×')
+          ? el('button', { class: 'icon-btn', title: t('Cancelar'), onclick: () => api.cancelTransfer(tr.id) }, '×')
           : el('span'))
     );
   }
@@ -1317,32 +1341,87 @@ function themePreview(id) {
 }
 
 function renderThemeLabel() {
-  const t = Theme.list.find((x) => x.id === Theme.get());
-  $('#theme-label').textContent = `Tema: ${t ? t.label : ''}`;
+  const th = Theme.list.find((x) => x.id === Theme.get());
+  $('#theme-label').textContent = t('Tema: {name}', { name: th ? t(th.label) : '' });
 }
 
 function chooseTheme() {
   const grid = el('div', { class: 'theme-grid' });
   const render = () => {
-    grid.replaceChildren(...Theme.list.map((t) => {
-      const active = Theme.get() === t.id;
+    grid.replaceChildren(...Theme.list.map((th) => {
+      const active = Theme.get() === th.id;
       return el('button', {
         type: 'button',
         class: `theme-card${active ? ' active' : ''}`,
         'aria-pressed': String(active),
-        onclick: () => Theme.set(t.id).then(render, (err) => toast(err.message, 'error')),
+        onclick: () => Theme.set(th.id).then(render, (err) => toast(err.message, 'error')),
       },
-      themePreview(t.id),
-      el('div', { class: 'theme-name' }, t.label, active ? el('span', { class: 'check-mark' }, '✓') : null));
+      themePreview(th.id),
+      el('div', { class: 'theme-name' }, t(th.label), active ? el('span', { class: 'check-mark' }, '✓') : null));
     }));
   };
   render();
   return modal({
-    title: 'Tema',
+    title: t('Tema'),
     width: 520,
     body: el('div', {}, grid, el('div', { class: 'hint', style: 'margin-top:10px;color:var(--muted);font-size:11px' },
-      '“Sistema” acompanha o modo claro/escuro do Windows. A escolha é salva automaticamente.')),
-    actions: [{ label: 'Fechar', primary: true, onClick: () => true }],
+      t('“Sistema” acompanha o modo claro/escuro do Windows. A escolha é salva automaticamente.'))),
+    actions: [{ label: t('Fechar'), primary: true, onClick: () => true }],
+  });
+}
+
+// ------------------------------------------------------------ idiomas
+
+const languageName = (id) => (id === 'system'
+  ? t('Automático ({name})', { name: I18n.languages.find((l) => l.id === I18n.systemLang())?.name || '' })
+  : I18n.languages.find((l) => l.id === id)?.name || id);
+
+function renderLanguageLabel() {
+  $('#language-label').textContent = I18n.languages.find((l) => l.id === I18n.lang())?.name || '';
+}
+
+function setLanguage(id) {
+  return I18n.set(id).catch((err) => toast(err.message, 'error'));
+}
+
+// Interface inteira redesenhada no novo idioma (sem recarregar a janela).
+function onLanguageChange() {
+  rowsCache = null; // ordenação depende do idioma
+  renderMenubar();
+  syncUpdateBadge();
+  renderAccounts();
+  renderBuckets();
+  renderObjects();
+  renderTransfers();
+  renderThemeLabel();
+  renderLanguageLabel();
+}
+
+function chooseLanguage() {
+  const ids = ['system', ...I18n.languages.map((l) => l.id)];
+  const list = el('div', { class: 'lang-list', role: 'listbox' },
+    ids.map((id) => {
+      const active = I18n.pref() === id;
+      return el('button', {
+        type: 'button',
+        role: 'option',
+        class: `lang-option${active ? ' active' : ''}`,
+        'aria-selected': String(active),
+        onclick: async () => {
+          await setLanguage(id);
+          ctx.close(true);
+        },
+      },
+      el('span', { class: 'lang-name' }, languageName(id)),
+      active ? el('span', { class: 'check-mark' }, '✓') : null);
+    }));
+  let ctx;
+  return modal({
+    title: t('Idioma'),
+    width: 380,
+    body: list,
+    bind: (c) => (ctx = c),
+    actions: [{ label: t('Fechar'), primary: true, onClick: () => true }],
   });
 }
 
@@ -1390,64 +1469,64 @@ function buildMenus() {
   const theme = Theme.get();
   return [
     {
-      label: 'Arquivo',
+      label: t('Arquivo'),
       items: [
-        { label: 'Enviar arquivos…', key: 'Ctrl+U', disabled: !hasBucket, onClick: () => pickAndUpload(false) },
-        { label: 'Enviar pasta…', key: 'Ctrl+Shift+U', disabled: !hasBucket, onClick: () => pickAndUpload(true) },
-        { label: 'Nova pasta…', key: 'Ctrl+Shift+N', disabled: !hasBucket, onClick: doNewFolder },
+        { label: t('Enviar arquivos…'), key: 'Ctrl+U', disabled: !hasBucket, onClick: () => pickAndUpload(false) },
+        { label: t('Enviar pasta…'), key: 'Ctrl+Shift+U', disabled: !hasBucket, onClick: () => pickAndUpload(true) },
+        { label: t('Nova pasta…'), key: 'Ctrl+Shift+N', disabled: !hasBucket, onClick: doNewFolder },
         '-',
-        { label: 'Download', key: 'Ctrl+D', disabled: !sel.length, onClick: () => doDownload() },
+        { label: t('Download'), key: 'Ctrl+D', disabled: !sel.length, onClick: () => doDownload() },
         '-',
-        { label: 'Criar bucket…', disabled: !acc, onClick: createBucket },
-        { label: 'Adicionar bucket externo…', disabled: !acc, onClick: () => editExternal() },
+        { label: t('Criar bucket…'), disabled: !acc, onClick: createBucket },
+        { label: t('Adicionar bucket externo…'), disabled: !acc, onClick: () => editExternal() },
         '-',
-        { label: 'Sair', key: 'Ctrl+Q', onClick: () => winCmd('quit') },
+        { label: t('Sair'), key: 'Ctrl+Q', onClick: () => winCmd('quit') },
       ],
     },
     {
-      label: 'Editar',
+      label: t('Editar'),
       items: [
-        { label: 'Renomear / mover…', key: 'F2', disabled: !singleFile, onClick: () => doRename() },
-        { label: 'Excluir', key: 'Delete', danger: true, disabled: !sel.length, onClick: () => doDelete() },
+        { label: t('Renomear / mover…'), key: 'F2', disabled: !singleFile, onClick: () => doRename() },
+        { label: t('Excluir'), key: 'Delete', danger: true, disabled: !sel.length, onClick: () => doDelete() },
         '-',
-        { label: 'Copiar S3 URI', key: 'Ctrl+Shift+C', disabled: !sel.length, onClick: () => copyUris() },
-        { label: 'Copiar chave', disabled: !single, onClick: () => copyText(single.key) },
-        { label: 'Link temporário…', key: 'Ctrl+L', disabled: !singleFile, onClick: () => doPresign() },
+        { label: t('Copiar S3 URI'), key: 'Ctrl+Shift+C', disabled: !sel.length, onClick: () => copyUris() },
+        { label: t('Copiar chave'), disabled: !single, onClick: () => copyText(single.key) },
+        { label: t('Link temporário…'), key: 'Ctrl+L', disabled: !singleFile, onClick: () => doPresign() },
         '-',
-        { label: 'Selecionar tudo', key: 'Ctrl+A', disabled: !hasBucket, onClick: selectAll },
-        { label: 'Limpar seleção', key: 'Esc', disabled: !sel.length, onClick: clearSelection },
+        { label: t('Selecionar tudo'), key: 'Ctrl+A', disabled: !hasBucket, onClick: selectAll },
+        { label: t('Limpar seleção'), key: 'Esc', disabled: !sel.length, onClick: clearSelection },
         '-',
-        { label: 'Filtrar nesta pasta', key: 'Ctrl+F', disabled: !hasBucket, onClick: focusFilter },
-        { label: 'Propriedades', key: 'Alt+Enter', disabled: !singleFile, onClick: () => doProps() },
+        { label: t('Filtrar nesta pasta'), key: 'Ctrl+F', disabled: !hasBucket, onClick: focusFilter },
+        { label: t('Propriedades'), key: 'Alt+Enter', disabled: !singleFile, onClick: () => doProps() },
       ],
     },
     {
-      label: 'Exibir',
+      label: t('Exibir'),
       items: [
-        { label: 'Atualizar', key: 'F5', disabled: !hasBucket, onClick: () => loadObjects() },
-        { label: 'Subir um nível', key: 'Backspace', disabled: !hasBucket || !state.prefix, onClick: goUp },
-        { label: 'Parar carregamento', disabled: !state.autoLoading, onClick: stopLoading },
-        { label: 'Atualizar lista de buckets', disabled: !acc, onClick: loadBuckets },
+        { label: t('Atualizar'), key: 'F5', disabled: !hasBucket, onClick: () => loadObjects() },
+        { label: t('Subir um nível'), key: 'Backspace', disabled: !hasBucket || !state.prefix, onClick: goUp },
+        { label: t('Parar carregamento'), disabled: !state.autoLoading, onClick: stopLoading },
+        { label: t('Atualizar lista de buckets'), disabled: !acc, onClick: loadBuckets },
         '-',
-        { label: 'Barra lateral', key: 'Ctrl+B', checked: !sidebarHidden(), onClick: () => toggleSidebar() },
-        { label: 'Painel de transferências', key: 'Ctrl+J', checked: transfersOpen(), onClick: toggleTransfers },
+        { label: t('Barra lateral'), key: 'Ctrl+B', checked: !sidebarHidden(), onClick: () => toggleSidebar() },
+        { label: t('Painel de transferências'), key: 'Ctrl+J', checked: transfersOpen(), onClick: toggleTransfers },
         '-',
-        { label: 'Aumentar zoom', key: 'Ctrl+=', keyLabel: 'Ctrl +', onClick: () => winCmd('zoomIn') },
-        { label: 'Diminuir zoom', key: 'Ctrl+-', keyLabel: 'Ctrl −', onClick: () => winCmd('zoomOut') },
-        { label: 'Tamanho original', key: 'Ctrl+0', onClick: () => winCmd('zoomReset') },
+        { label: t('Aumentar zoom'), key: 'Ctrl+=', keyLabel: 'Ctrl +', onClick: () => winCmd('zoomIn') },
+        { label: t('Diminuir zoom'), key: 'Ctrl+-', keyLabel: 'Ctrl −', onClick: () => winCmd('zoomOut') },
+        { label: t('Tamanho original'), key: 'Ctrl+0', onClick: () => winCmd('zoomReset') },
         '-',
-        { label: 'Tela cheia', key: 'F11', onClick: () => winCmd('fullscreen') },
+        { label: t('Tela cheia'), key: 'F11', onClick: () => winCmd('fullscreen') },
       ],
     },
     {
-      label: 'Conta',
+      label: t('Conta'),
       items: [
-        { label: 'Adicionar conta…', onClick: () => editAccount() },
-        { label: 'Editar conta atual…', disabled: !acc, onClick: () => editAccount(acc) },
-        { label: 'Copiar Access Key ID', disabled: !acc, onClick: () => copyText(acc.accessKeyId) },
-        { label: 'Remover conta atual…', danger: true, disabled: !acc, onClick: () => deleteAccount(acc) },
+        { label: t('Adicionar conta…'), onClick: () => editAccount() },
+        { label: t('Editar conta atual…'), disabled: !acc, onClick: () => editAccount(acc) },
+        { label: t('Copiar Access Key ID'), disabled: !acc, onClick: () => copyText(acc.accessKeyId) },
+        { label: t('Remover conta atual…'), danger: true, disabled: !acc, onClick: () => deleteAccount(acc) },
         ...(state.accounts.length > 1
-          ? ['-', { section: 'Trocar de conta' },
+          ? ['-', { section: t('Trocar de conta') },
             ...state.accounts.map((a) => ({
               label: a.name,
               checked: a.id === state.accountId,
@@ -1457,35 +1536,36 @@ function buildMenus() {
       ],
     },
     {
-      label: 'Configurações',
+      label: t('Configurações'),
       items: [
-        { label: 'Tema…', key: 'Ctrl+,', onClick: chooseTheme },
-        { section: 'Tema' },
-        ...Theme.list.map((t) => ({
-          label: t.label,
-          checked: t.id === theme,
-          onClick: () => Theme.set(t.id).catch((err) => toast(err.message, 'error')),
+        { label: t('Idioma…'), onClick: chooseLanguage },
+        { label: t('Tema…'), key: 'Ctrl+,', onClick: chooseTheme },
+        { section: t('Tema') },
+        ...Theme.list.map((th) => ({
+          label: t(th.label),
+          checked: th.id === theme,
+          onClick: () => Theme.set(th.id).catch((err) => toast(err.message, 'error')),
         })),
         '-',
-        { label: 'Verificar atualizações automaticamente', checked: updateState.auto, onClick: toggleAutoUpdate },
+        { label: t('Verificar atualizações automaticamente'), checked: updateState.auto, onClick: toggleAutoUpdate },
         '-',
-        { label: 'Abrir pasta de dados do app', onClick: () => api.openDataFolder().catch((err) => toast(err.message, 'error')) },
-        { label: 'Ferramentas de desenvolvedor', key: 'Ctrl+Shift+I', onClick: () => winCmd('devtools') },
+        { label: t('Abrir pasta de dados do app'), onClick: () => api.openDataFolder().catch((err) => toast(err.message, 'error')) },
+        { label: t('Ferramentas de desenvolvedor'), key: 'Ctrl+Shift+I', onClick: () => winCmd('devtools') },
       ],
     },
     {
-      label: 'Ajuda',
+      label: t('Ajuda'),
       items: [
-        { label: 'Atalhos de teclado', key: 'Ctrl+/', onClick: showShortcuts },
+        { label: t('Atalhos de teclado'), key: 'Ctrl+/', onClick: showShortcuts },
         '-',
-        { label: 'Documentação do Amazon S3', onClick: () => api.openLink('s3Docs') },
-        { label: 'Como criar chaves de acesso (IAM)', onClick: () => api.openLink('iamKeys') },
+        { label: t('Documentação do Amazon S3'), onClick: () => api.openLink('s3Docs') },
+        { label: t('Como criar chaves de acesso (IAM)'), onClick: () => api.openLink('iamKeys') },
         '-',
         {
-          label: hasUpdate() ? `Atualização disponível (${updateState.status.version})…` : 'Verificar atualizações…',
+          label: hasUpdate() ? t('Atualização disponível ({version})…', { version: updateState.status.version }) : t('Verificar atualizações…'),
           onClick: () => showUpdateDialog(),
         },
-        { label: 'Sobre o KAWS File Manager', onClick: showAbout },
+        { label: t('Sobre o KAWS File Manager'), onClick: showAbout },
       ],
     },
   ];
@@ -1616,16 +1696,16 @@ function handleMenuShortcut(e) {
 }
 
 function showShortcuts() {
-  const extra = [['Abrir pasta / baixar arquivo', 'Enter'], ['Abrir menus', 'Alt ou F10']];
+  const extra = [[t('Abrir pasta / baixar arquivo'), 'Enter'], [t('Abrir menus'), t('Alt ou F10')]];
   const body = el('div', { class: 'shortcuts' },
     buildMenus().map((m) => {
       const keyed = m.items.filter((it) => it && it.key);
       if (!keyed.length) return null;
       return [el('h4', {}, m.label), keyed.map((it) => [el('span', {}, it.label.replace(/…$/, '')), el('kbd', {}, it.keyLabel || it.key)])];
     }),
-    el('h4', {}, 'Geral'),
+    el('h4', {}, t('Geral')),
     extra.map(([l, k]) => [el('span', {}, l), el('kbd', {}, k)]));
-  return modal({ title: 'Atalhos de teclado', width: 480, body, actions: [{ label: 'Fechar', primary: true, onClick: () => true }] });
+  return modal({ title: t('Atalhos de teclado'), width: 480, body, actions: [{ label: t('Fechar'), primary: true, onClick: () => true }] });
 }
 
 async function showAbout() {
@@ -1643,22 +1723,22 @@ async function showAbout() {
       },
     }, text);
   const rows = [
-    ['Desenvolvido por', info.author],
+    [t('Desenvolvido por'), info.author],
     ['GitHub', info.githubUser && link('github', `@${info.githubUser}`)],
-    ['Código-fonte', info.repo && link('repo', info.repo)],
-    ['Feedback', info.repo && link('issues', 'Relatar um problema ou sugerir uma ideia')],
-    ['Licença', info.license],
+    [t('Código-fonte'), info.repo && link('repo', info.repo)],
+    [t('Feedback'), info.repo && link('issues', t('Relatar um problema ou sugerir uma ideia'))],
+    [t('Licença'), info.license],
   ].filter(([, v]) => v);
   return modal({
-    title: 'Sobre o KAWS File Manager',
+    title: t('Sobre o KAWS File Manager'),
     width: 620,
     body: el('div', { class: 'about' },
       el('img', { class: 'about-icon', src: '../assets/icon.svg', alt: '' }),
       el('div', { class: 'about-main' },
         el('div', { class: 'about-title' }, 'KAWS File Manager', el('span', { class: 'about-version' }, info.version || '')),
-        el('div', { class: 'about-desc' }, 'Um gerenciador de arquivos rápido e fácil para Amazon S3 e compatíveis'),
+        el('div', { class: 'about-desc' }, t('Um gerenciador de arquivos rápido e fácil para Amazon S3 e compatíveis')),
         el('dl', { class: 'about-kv' }, rows.map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])))),
-    actions: [{ label: 'Fechar', primary: true, onClick: () => true }],
+    actions: [{ label: t('Fechar'), primary: true, onClick: () => true }],
   });
 }
 
@@ -1688,17 +1768,17 @@ function onUpdateStatus(s) {
   const key = `${s.state}:${s.version || ''}`;
   if (s.state === 'available' && updateState.notified !== key) {
     updateState.notified = key;
-    toast(el('div', {}, `Nova versão ${s.version} disponível. `,
-      el('button', { class: 'btn small', onclick: () => showUpdateDialog(false) }, 'Ver atualização')), 'info', 15000);
+    toast(el('div', {}, `${t('Nova versão {version} disponível.', { version: s.version })} `,
+      el('button', { class: 'btn small', onclick: () => showUpdateDialog(false) }, t('Ver atualização'))), 'info', 15000);
   } else if (s.state === 'downloaded' && updateState.notified !== key) {
     updateState.notified = key;
-    toast(el('div', {}, `Versão ${s.version} pronta para instalar. `,
-      el('button', { class: 'btn small', onclick: () => api.update.install() }, 'Reiniciar e instalar')), 'ok', 20000);
+    toast(el('div', {}, `${t('Versão {version} pronta para instalar.', { version: s.version })} `,
+      el('button', { class: 'btn small', onclick: () => api.update.install() }, t('Reiniciar e instalar'))), 'ok', 20000);
   }
 }
 
 function syncUpdateBadge() {
-  const help = [...$('#menubar').children].find((b) => b.textContent.startsWith('Ajuda'));
+  const help = $('#menubar').lastElementChild; // menu Ajuda
   if (help) help.classList.toggle('has-update', hasUpdate());
 }
 
@@ -1713,37 +1793,37 @@ function renderUpdateDialog() {
   let content;
   switch (s.state) {
     case 'disabled':
-      content = [msg('As atualizações automáticas só funcionam na versão instalada do app.'),
-        el('div', { class: 'hint' }, `Você está rodando em modo de desenvolvimento${current ? ` (versão ${current})` : ''}.`)];
+      content = [msg(t('As atualizações automáticas só funcionam na versão instalada do app.')),
+        el('div', { class: 'hint' }, current ? t('Você está rodando em modo de desenvolvimento (versão {version}).', { version: current }) : t('Você está rodando em modo de desenvolvimento.'))];
       break;
     case 'checking':
     case 'idle':
-      content = [el('div', { class: 'update-msg' }, el('span', { class: 'spinner' }), ' Verificando atualizações…')];
+      content = [el('div', { class: 'update-msg' }, el('span', { class: 'spinner' }), ' ', t('Verificando atualizações…'))];
       break;
     case 'not-available':
-      content = [msg(`Você já está na versão mais recente${current ? ` (${current})` : ''}.`, 'ok'),
-        el('div', {}, action('Verificar novamente', () => api.update.check(), false))];
+      content = [msg(current ? t('Você já está na versão mais recente ({version}).', { version: current }) : t('Você já está na versão mais recente.'), 'ok'),
+        el('div', {}, action(t('Verificar novamente'), () => api.update.check(), false))];
       break;
     case 'available':
-      content = [msg(`Nova versão ${s.version} disponível${current ? ` — você está na ${current}` : ''}.`),
+      content = [msg(current ? t('Nova versão {version} disponível — você está na {current}.', { version: s.version, current }) : t('Nova versão {version} disponível.', { version: s.version })),
         s.notes ? el('div', { class: 'update-notes' }, s.notes) : null,
-        el('div', {}, action('Baixar atualização', () => api.update.download()))];
+        el('div', {}, action(t('Baixar atualização'), () => api.update.download()))];
       break;
     case 'downloading':
-      content = [msg(`Baixando a versão ${s.version || ''}… ${s.percent || 0}%`),
+      content = [msg(t('Baixando a versão {version}… {percent}%', { version: s.version || '', percent: s.percent || 0 })),
         el('div', { class: 'bar update-bar' }, el('span', { style: `width:${s.percent || 0}%` }))];
       break;
     case 'downloaded':
-      content = [msg(`Versão ${s.version} pronta para instalar.`, 'ok'),
-        el('div', { class: 'hint' }, 'O app será fechado, atualizado e aberto de novo. Se preferir, a atualização também é instalada quando você fechar o app.'),
-        el('div', {}, action('Reiniciar e instalar', () => api.update.install()))];
+      content = [msg(t('Versão {version} pronta para instalar.', { version: s.version }), 'ok'),
+        el('div', { class: 'hint' }, t('O app será fechado, atualizado e aberto de novo. Se preferir, a atualização também é instalada quando você fechar o app.')),
+        el('div', {}, action(t('Reiniciar e instalar'), () => api.update.install()))];
       break;
     case 'error':
-      content = [msg(s.message || 'Falha ao verificar atualizações.', 'error'),
-        el('div', {}, action('Tentar novamente', () => api.update.check(), false))];
+      content = [msg(s.message || t('Falha ao verificar atualizações.'), 'error'),
+        el('div', {}, action(t('Tentar novamente'), () => api.update.check(), false))];
       break;
     default:
-      content = [msg('Estado desconhecido.')];
+      content = [msg(t('Estado desconhecido.'))];
   }
   body.replaceChildren(...content.filter(Boolean));
 }
@@ -1759,14 +1839,14 @@ async function showUpdateDialog(runCheck = true) {
   if (runCheck && !['disabled', 'available', 'downloading', 'downloaded'].includes(updateState.status.state)) {
     api.update.check().catch((err) => toast(err.message, 'error'));
   }
-  await modal({ title: 'Atualizações', width: 480, body, actions: [{ label: 'Fechar', onClick: () => true }] });
+  await modal({ title: t('Atualizações'), width: 480, body, actions: [{ label: t('Fechar'), onClick: () => true }] });
   updateState.dialogBody = null;
 }
 
 async function toggleAutoUpdate() {
   try {
     updateState.auto = await api.update.setAuto(!updateState.auto);
-    toast(updateState.auto ? 'Verificação automática de atualizações ativada.' : 'Verificação automática de atualizações desativada.', 'ok', 2500);
+    toast(updateState.auto ? t('Verificação automática de atualizações ativada.') : t('Verificação automática de atualizações desativada.'), 'ok', 2500);
   } catch (err) {
     toast(err.message, 'error');
   }
@@ -1775,6 +1855,11 @@ async function toggleAutoUpdate() {
 // ------------------------------------------------------------ wiring
 
 function init() {
+  I18n.applyDom();
+  I18n.onChange(onLanguageChange);
+  renderLanguageLabel();
+  $('#btn-language').addEventListener('click', chooseLanguage);
+
   $('#regions').append(...REGIONS.map((r) => el('option', { value: r })));
 
   $('#btn-theme').addEventListener('click', chooseTheme);
@@ -1847,12 +1932,12 @@ function init() {
     if (!state.bucket) return;
     e.preventDefault();
     showMenu(e, [
-      { label: 'Enviar arquivos…', onClick: () => pickAndUpload(false) },
-      { label: 'Enviar pasta…', onClick: () => pickAndUpload(true) },
-      { label: 'Nova pasta…', onClick: doNewFolder },
+      { label: t('Enviar arquivos…'), onClick: () => pickAndUpload(false) },
+      { label: t('Enviar pasta…'), onClick: () => pickAndUpload(true) },
+      { label: t('Nova pasta…'), onClick: doNewFolder },
       '-',
-      { label: 'Copiar S3 URI desta pasta', onClick: () => copyText(`s3://${state.bucket.name}/${state.prefix}`) },
-      { label: 'Atualizar', onClick: () => loadObjects() },
+      { label: t('Copiar S3 URI desta pasta'), onClick: () => copyText(`s3://${state.bucket.name}/${state.prefix}`) },
+      { label: t('Atualizar'), onClick: () => loadObjects() },
     ]);
   });
 

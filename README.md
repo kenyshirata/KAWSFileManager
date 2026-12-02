@@ -2,7 +2,7 @@
 
 Gerenciador de arquivos para Amazon S3 (e serviços compatíveis) feito em Electron.
 
-![KAWS File Manager: navegação em um bucket, com contas, buckets e transferências](docs/screenshot.png)
+![KAWS File Manager: navegação em um bucket, com contas, buckets e o painel de tarefas](docs/screenshot.png)
 
 ## Download
 
@@ -37,18 +37,36 @@ O instalador e o desinstalador ainda estão só em português. Encontrou uma tra
 - **Buckets**: listar, criar, excluir; detecção automática de região.
 - **External buckets**: buckets de outras contas ou sem permissão `s3:ListAllMyBuckets`, com apelido, região e prefixo inicial (aceita `s3://bucket/pasta/` ou ARN).
 - **Arquivos**: navegação por pastas (com carregamento automático de todos os objetos, botão **Parar** e rolagem infinita), botão **Atualizar** (F5), filtro, ordenação, seleção múltipla (Ctrl/Shift), upload de arquivos e pastas (multipart, arrastar e soltar), download (inclusive de pastas inteiras), nova pasta, renomear/mover, excluir (recursivo), link temporário (pre-signed URL), copiar S3 URI, propriedades/metadados.
-- **Painel inferior** (`Ctrl+J`), com abas:
-  - **Tarefas**: uploads, downloads e listagens de pastas com tamanho, %, progresso, status e velocidade; até 3 transferências em paralelo. Cada tarefa pode ser parada, iniciada de novo, cancelada ou removida (menu de contexto), e o rodapé filtra por Executando / Na fila / Parados / Com erro / Todos, com **Iniciar todas**, **Parar todas**, **Cancelar todas** e **Limpar concluídas**.
-  - **Permissões** (ACL), **Cabeçalhos** HTTP, **Tags**, **Propriedades**, **Pré-visualização** (imagens e início de arquivos de texto) e **Versões** do arquivo selecionado.
-  - **Log de eventos** da sessão (avisos, erros e transferências), com cópia do log.
+- **Painel inferior** (`Ctrl+J`): tarefas (uploads, downloads e listagens) que podem ser paradas, reiniciadas e canceladas, detalhes do arquivo selecionado (permissões, cabeçalhos, tags, propriedades, pré-visualização, versões) e log de eventos — veja [Painel inferior](#painel-inferior).
 - **Layout ajustável**: arraste a borda da barra lateral, das colunas da lista de arquivos e do painel inferior para mudar o tamanho; duplo clique numa borda volta ao padrão (**Exibir → Restaurar largura das colunas** também). Os tamanhos ficam salvos.
-- **Configurações** (`Ctrl+,`): janela com as seções **Aparência** (tema), **Idioma** e **Atualizações** (versão atual, verificação de novas versões e atualização automática).
+- **Configurações** (`Ctrl+,`): janela com as seções **Aparência**, **Idioma** e **Atualizações** — veja [Configurações](#configurações).
 - **Temas**: Escuro (padrão, com os azuis do ícone), Sistema (segue o Windows), Claro, Meia-noite, Grafite, Papel e Alto contraste — em **Configurações → Aparência** ou no botão "Tema" no rodapé da barra lateral. A escolha fica salva em `%APPDATA%\KAWS File Manager\settings.json`.
 - **Idiomas**: 9 idiomas, seguindo o Windows por padrão e com troca na hora — veja [Idiomas](#idiomas).
 - **Atualizações**: o app instalado verifica novas versões nas [Releases do GitHub](https://github.com/kenyshirata/KAWSFileManager/releases) ao abrir e a cada 6 horas (desligável em **Configurações → Atualizações**, que também mostra a versão atual), ou manualmente em **Ajuda → Verificar atualizações**. O download só começa com sua confirmação; depois é só "Reiniciar e instalar".
 - **Barra de título própria**: menus Arquivo, Editar, Exibir, Conta, Configurações e Ajuda à esquerda; ícone e nome do app centralizados; botões nativos de janela recoloridos conforme o tema.
 
 Atalhos principais: `F5` atualizar · `Backspace` subir · `Enter` abrir/baixar · `F2` renomear · `Delete` excluir · `Ctrl+A` selecionar tudo · `Ctrl+U` enviar arquivos · `Ctrl+D` download · `Ctrl+F` filtrar · `Ctrl+B` barra lateral · `Ctrl+J` painel inferior · `Ctrl+,` configurações · `Alt`/`F10` abrir menus. Lista completa em **Ajuda → Atalhos de teclado** (`Ctrl+/`).
+
+### Painel inferior
+
+Abra e feche com `Ctrl+J`, pelo botão ▾ no canto do painel ou em **Exibir → Painel inferior**. A altura se ajusta arrastando a borda de cima.
+
+- **Tarefas**: cada upload, download e listagem de pasta vira uma linha com tamanho, porcentagem, barra de progresso, status e velocidade. Até 3 transferências rodam ao mesmo tempo; as demais ficam **Na fila**.
+  - Clique com o botão direito numa tarefa para **Parar**, **Iniciar** de novo (recomeça do zero), **Cancelar**, **Remover da lista** ou copiar a mensagem de erro.
+  - Os botões do rodapé filtram por **Executando**, **Na fila**, **Parados**, **Com erro** (fica vermelho quando há falhas) e **Todos**, com a contagem de cada um.
+  - **Iniciar todas**, **Parar todas**, **Cancelar todas** e **Limpar concluídas** agem sobre todas as tarefas.
+- **Permissões**, **Cabeçalhos**, **Tags**, **Propriedades**, **Pré-visualização** e **Versões** mostram o arquivo selecionado na lista: ACL, cabeçalhos HTTP, tags, metadados, uma prévia (imagens até 8 MB e os primeiros 64 KB de arquivos de texto) e o histórico de versões. **Recarregar** busca os dados de novo.
+- **Log de eventos**: avisos, erros e transferências da sessão, com **Copiar log** e **Limpar log**.
+
+### Configurações
+
+Em **Configurações → Configurações…** (`Ctrl+,`):
+
+- **Aparência**: escolha do tema, com prévia de cada um.
+- **Idioma**: Automático (segue o Windows) ou um dos 9 idiomas.
+- **Atualizações**: versão atual, verificação de nova versão ao abrir a seção (com download e instalação quando houver) e a opção de verificar automaticamente.
+
+![Janela de Configurações, seção Aparência, com os temas](docs/settings.png)
 
 ## Executar a partir do código
 

@@ -2,6 +2,12 @@
 
 Gerenciador de arquivos para Amazon S3 (e serviços compatíveis) feito em Electron.
 
+## Download
+
+**[⬇ Baixar a versão mais recente para Windows](https://github.com/kenyshirata/KAWSFileManager/releases/latest)**: na página da release, baixe o arquivo `KAWS-File-Manager-Setup-<versão>.exe` e execute-o.
+
+O instalador não tem assinatura digital, então o Windows SmartScreen pode avisar sobre "editor desconhecido": clique em **Mais informações → Executar assim mesmo**. Depois de instalado, o app se atualiza sozinho a cada nova versão.
+
 ## Recursos
 
 - **Contas**: múltiplas contas com Access Key ID, Secret Access Key, Session Token (opcional), região padrão e endpoint customizado (MinIO, Cloudflare R2, Wasabi, DigitalOcean Spaces, Backblaze B2…). Botão "Testar conexão".
@@ -11,13 +17,12 @@ Gerenciador de arquivos para Amazon S3 (e serviços compatíveis) feito em Elect
 - **Arquivos**: navegação por pastas, filtro, ordenação, seleção múltipla (Ctrl/Shift), upload de arquivos e pastas (multipart, arrastar e soltar), download (inclusive de pastas inteiras), nova pasta, renomear/mover, excluir (recursivo), link temporário (pre-signed URL), copiar S3 URI, propriedades/metadados.
 - **Transferências**: painel com progresso, 3 transferências paralelas, cancelamento.
 - **Temas**: Escuro (padrão, com os azuis do ícone), Sistema (segue o Windows), Claro, Meia-noite, Grafite, Papel e Alto contraste — botão "Tema" no rodapé da barra lateral. A escolha fica salva em `%APPDATA%\KAWS File Manager\settings.json`.
-
 - **Atualizações**: o app instalado verifica novas versões nas [Releases do GitHub](https://github.com/kenyshirata/KAWSFileManager/releases) ao abrir e a cada 6 horas (desligável em **Configurações**), ou manualmente em **Ajuda → Verificar atualizações**. O download só começa com sua confirmação; depois é só "Reiniciar e instalar".
 - **Barra de título própria**: menus Arquivo, Editar, Exibir, Conta, Configurações e Ajuda à esquerda; ícone e nome do app centralizados; botões nativos de janela recoloridos conforme o tema.
 
 Atalhos principais: `F5` atualizar · `Backspace` subir · `Enter` abrir/baixar · `F2` renomear · `Delete` excluir · `Ctrl+A` selecionar tudo · `Ctrl+U` enviar arquivos · `Ctrl+D` download · `Ctrl+F` filtrar · `Ctrl+B` barra lateral · `Ctrl+J` transferências · `Alt`/`F10` abrir menus. Lista completa em **Ajuda → Atalhos de teclado** (`Ctrl+/`).
 
-## Executar
+## Executar a partir do código
 
 ```powershell
 npm install

@@ -10,6 +10,26 @@ Gerenciador de arquivos para Amazon S3 (e serviços compatíveis) feito em Elect
 
 O instalador não tem assinatura digital, então o Windows SmartScreen pode avisar sobre "editor desconhecido": clique em **Mais informações → Executar assim mesmo**. Depois de instalado, o app se atualiza sozinho a cada nova versão.
 
+## Idiomas
+
+A interface está disponível em 9 idiomas:
+
+| Idioma | Código |
+| --- | --- |
+| Português (Brasil) | `pt-BR` |
+| English | `en` |
+| Español | `es` |
+| Français | `fr` |
+| Deutsch | `de` |
+| Italiano | `it` |
+| 日本語 | `ja` |
+| 한국어 | `ko` |
+| 简体中文 | `zh-CN` |
+
+Por padrão o app segue o idioma do Windows (**Automático**); se o idioma do sistema não estiver na lista, usa inglês. Para escolher outro, use o botão 🌐 no rodapé da barra lateral ou **Configurações → Idioma…**: a interface muda na hora, sem reiniciar, e a escolha fica salva. Menus, diálogos, mensagens de erro e as janelas de abrir/salvar seguem o idioma escolhido, assim como o formato de datas e números.
+
+O instalador e o desinstalador ainda estão só em português. Encontrou uma tradução estranha ou quer outro idioma? [Abra uma issue](https://github.com/kenyshirata/KAWSFileManager/issues) — veja como em [Traduções](#traduções).
+
 ## Recursos
 
 - **Contas**: múltiplas contas com Access Key ID, Secret Access Key, Session Token (opcional), região padrão e endpoint customizado (MinIO, Cloudflare R2, Wasabi, DigitalOcean Spaces, Backblaze B2…). Botão "Testar conexão".
@@ -19,7 +39,7 @@ O instalador não tem assinatura digital, então o Windows SmartScreen pode avis
 - **Arquivos**: navegação por pastas (com carregamento automático de todos os objetos, botão **Parar** e rolagem infinita), botão **Atualizar** (F5), filtro, ordenação, seleção múltipla (Ctrl/Shift), upload de arquivos e pastas (multipart, arrastar e soltar), download (inclusive de pastas inteiras), nova pasta, renomear/mover, excluir (recursivo), link temporário (pre-signed URL), copiar S3 URI, propriedades/metadados.
 - **Transferências**: painel com progresso, 3 transferências paralelas, cancelamento.
 - **Temas**: Escuro (padrão, com os azuis do ícone), Sistema (segue o Windows), Claro, Meia-noite, Grafite, Papel e Alto contraste — botão "Tema" no rodapé da barra lateral. A escolha fica salva em `%APPDATA%\KAWS File Manager\settings.json`.
-- **Idiomas**: Português (Brasil), English, Español, Français, Deutsch, Italiano, 日本語, 한국어 e 简体中文. Por padrão segue o idioma do Windows; troque no botão de idioma no rodapé da barra lateral ou em **Configurações → Idioma…** (a interface muda na hora).
+- **Idiomas**: 9 idiomas, seguindo o Windows por padrão e com troca na hora — veja [Idiomas](#idiomas).
 - **Atualizações**: o app instalado verifica novas versões nas [Releases do GitHub](https://github.com/kenyshirata/KAWSFileManager/releases) ao abrir e a cada 6 horas (desligável em **Configurações**), ou manualmente em **Ajuda → Verificar atualizações**. O download só começa com sua confirmação; depois é só "Reiniciar e instalar".
 - **Barra de título própria**: menus Arquivo, Editar, Exibir, Conta, Configurações e Ajuda à esquerda; ícone e nome do app centralizados; botões nativos de janela recoloridos conforme o tema.
 

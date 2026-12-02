@@ -772,6 +772,13 @@ table.objects {
   width: 38px;
 }
 
+/* a caixa de seleção é um pouco maior que a área útil: sem reticências ("…") */
+.objects td:first-child,
+.objects th:first-child {
+  text-overflow: clip;
+  padding-right: 0;
+}
+
 .col-size {
   width: 110px;
 }

@@ -2,6 +2,8 @@
 
 Gerenciador de arquivos para Amazon S3 (e serviços compatíveis) feito em Electron.
 
+![KAWS File Manager: navegação em um bucket, com contas, buckets e transferências](docs/screenshot.png)
+
 ## Download
 
 **[⬇ Baixar a versão mais recente para Windows](https://github.com/kenyshirata/KAWSFileManager/releases/latest)**: na página da release, baixe o arquivo `KAWS-File-Manager-Setup-<versão>.exe` e execute-o.

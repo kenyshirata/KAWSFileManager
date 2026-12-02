@@ -1345,6 +1345,8 @@ function buildMenus() {
           onClick: () => Theme.set(t.id).catch((err) => toast(err.message, 'error')),
         })),
         '-',
+        { label: 'Verificar atualizações automaticamente', checked: updateState.auto, onClick: toggleAutoUpdate },
+        '-',
         { label: 'Abrir pasta de dados do app', onClick: () => api.openDataFolder().catch((err) => toast(err.message, 'error')) },
         { label: 'Ferramentas de desenvolvedor', key: 'Ctrl+Shift+I', onClick: () => winCmd('devtools') },
       ],
@@ -1357,6 +1359,10 @@ function buildMenus() {
         { label: 'Documentação do Amazon S3', onClick: () => api.openLink('s3Docs') },
         { label: 'Como criar chaves de acesso (IAM)', onClick: () => api.openLink('iamKeys') },
         '-',
+        {
+          label: hasUpdate() ? `Atualização disponível (${updateState.status.version})…` : 'Verificar atualizações…',
+          onClick: () => showUpdateDialog(),
+        },
         { label: 'Sobre o KAWS File Manager', onClick: showAbout },
       ],
     },
@@ -1541,6 +1547,109 @@ function syncTitleBar() {
   api.window.setTitleBarColors({ color, symbolColor }).catch(() => {});
 }
 
+// ------------------------------------------------------------ atualizações
+
+const updateState = {
+  status: { state: 'idle' },
+  auto: !!(api.settings && api.settings.autoUpdate !== false),
+  dialogBody: null, // corpo da janela aberta, re-renderizado a cada status
+  notified: '', // versão já anunciada por toast (evita repetir)
+};
+
+const hasUpdate = () => ['available', 'downloading', 'downloaded'].includes(updateState.status.state);
+
+function onUpdateStatus(s) {
+  updateState.status = s || { state: 'idle' };
+  renderUpdateDialog();
+  syncUpdateBadge();
+  if (updateState.dialogBody) return; // a janela aberta já mostra tudo
+  const key = `${s.state}:${s.version || ''}`;
+  if (s.state === 'available' && updateState.notified !== key) {
+    updateState.notified = key;
+    toast(el('div', {}, `Nova versão ${s.version} disponível. `,
+      el('button', { class: 'btn small', onclick: () => showUpdateDialog(false) }, 'Ver atualização')), 'info', 15000);
+  } else if (s.state === 'downloaded' && updateState.notified !== key) {
+    updateState.notified = key;
+    toast(el('div', {}, `Versão ${s.version} pronta para instalar. `,
+      el('button', { class: 'btn small', onclick: () => api.update.install() }, 'Reiniciar e instalar')), 'ok', 20000);
+  }
+}
+
+function syncUpdateBadge() {
+  const help = [...$('#menubar').children].find((b) => b.textContent.startsWith('Ajuda'));
+  if (help) help.classList.toggle('has-update', hasUpdate());
+}
+
+function renderUpdateDialog() {
+  const body = updateState.dialogBody;
+  if (!body) return;
+  const s = updateState.status;
+  const current = s.current || '';
+  const msg = (text, cls = '') => el('div', { class: `update-msg ${cls}` }, text);
+  const action = (label, fn, primary = true) =>
+    el('button', { type: 'button', class: `btn${primary ? ' primary' : ''}`, onclick: fn }, label);
+  let content;
+  switch (s.state) {
+    case 'disabled':
+      content = [msg('As atualizações automáticas só funcionam na versão instalada do app.'),
+        el('div', { class: 'hint' }, `Você está rodando em modo de desenvolvimento${current ? ` (versão ${current})` : ''}.`)];
+      break;
+    case 'checking':
+    case 'idle':
+      content = [el('div', { class: 'update-msg' }, el('span', { class: 'spinner' }), ' Verificando atualizações…')];
+      break;
+    case 'not-available':
+      content = [msg(`Você já está na versão mais recente${current ? ` (${current})` : ''}.`, 'ok'),
+        el('div', {}, action('Verificar novamente', () => api.update.check(), false))];
+      break;
+    case 'available':
+      content = [msg(`Nova versão ${s.version} disponível${current ? ` — você está na ${current}` : ''}.`),
+        s.notes ? el('div', { class: 'update-notes' }, s.notes) : null,
+        el('div', {}, action('Baixar atualização', () => api.update.download()))];
+      break;
+    case 'downloading':
+      content = [msg(`Baixando a versão ${s.version || ''}… ${s.percent || 0}%`),
+        el('div', { class: 'bar update-bar' }, el('span', { style: `width:${s.percent || 0}%` }))];
+      break;
+    case 'downloaded':
+      content = [msg(`Versão ${s.version} pronta para instalar.`, 'ok'),
+        el('div', { class: 'hint' }, 'O app será fechado, atualizado e aberto de novo. Se preferir, a atualização também é instalada quando você fechar o app.'),
+        el('div', {}, action('Reiniciar e instalar', () => api.update.install()))];
+      break;
+    case 'error':
+      content = [msg(s.message || 'Falha ao verificar atualizações.', 'error'),
+        el('div', {}, action('Tentar novamente', () => api.update.check(), false))];
+      break;
+    default:
+      content = [msg('Estado desconhecido.')];
+  }
+  body.replaceChildren(...content.filter(Boolean));
+}
+
+async function showUpdateDialog(runCheck = true) {
+  if (updateState.dialogBody) return;
+  const body = el('div', { class: 'update-body' });
+  updateState.dialogBody = body;
+  try {
+    updateState.status = await api.update.status();
+  } catch {}
+  renderUpdateDialog();
+  if (runCheck && !['disabled', 'available', 'downloading', 'downloaded'].includes(updateState.status.state)) {
+    api.update.check().catch((err) => toast(err.message, 'error'));
+  }
+  await modal({ title: 'Atualizações', width: 480, body, actions: [{ label: 'Fechar', onClick: () => true }] });
+  updateState.dialogBody = null;
+}
+
+async function toggleAutoUpdate() {
+  try {
+    updateState.auto = await api.update.setAuto(!updateState.auto);
+    toast(updateState.auto ? 'Verificação automática de atualizações ativada.' : 'Verificação automática de atualizações desativada.', 'ok', 2500);
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
 // ------------------------------------------------------------ wiring
 
 function init() {
@@ -1695,6 +1804,9 @@ function init() {
       refreshSelection();
     } else return;
   });
+
+  api.update.onStatus(onUpdateStatus);
+  api.update.status().then(onUpdateStatus).catch(() => {});
 
   api.onTransfer(onTransfer);
   renderTransfers();

@@ -12,6 +12,7 @@ Gerenciador de arquivos para Amazon S3 (e serviços compatíveis) feito em Elect
 - **Transferências**: painel com progresso, 3 transferências paralelas, cancelamento.
 - **Temas**: Escuro (padrão, com os azuis do ícone), Sistema (segue o Windows), Claro, Meia-noite, Grafite, Papel e Alto contraste — botão "Tema" no rodapé da barra lateral. A escolha fica salva em `%APPDATA%\KAWS File Manager\settings.json`.
 
+- **Atualizações**: o app instalado verifica novas versões nas [Releases do GitHub](https://github.com/kenyshirata/KAWSFileManager/releases) ao abrir e a cada 6 horas (desligável em **Configurações**), ou manualmente em **Ajuda → Verificar atualizações**. O download só começa com sua confirmação; depois é só "Reiniciar e instalar".
 - **Barra de título própria**: menus Arquivo, Editar, Exibir, Conta, Configurações e Ajuda à esquerda; ícone e nome do app centralizados; botões nativos de janela recoloridos conforme o tema.
 
 Atalhos principais: `F5` atualizar · `Backspace` subir · `Enter` abrir/baixar · `F2` renomear · `Delete` excluir · `Ctrl+A` selecionar tudo · `Ctrl+U` enviar arquivos · `Ctrl+D` download · `Ctrl+F` filtrar · `Ctrl+B` barra lateral · `Ctrl+J` transferências · `Alt`/`F10` abrir menus. Lista completa em **Ajuda → Atalhos de teclado** (`Ctrl+/`).
@@ -31,6 +32,18 @@ npm run dist
 
 O instalador NSIS é gerado em `dist/`.
 
+## Publicar uma nova versão
+
+1. Aumente `version` no `package.json` (ex.: `1.0.0` → `1.1.0`).
+2. Gere um token do GitHub com permissão `repo` e publique:
+
+```powershell
+$env:GH_TOKEN = "<seu token>"
+npm run release
+```
+
+O `electron-builder` cria um rascunho de release no GitHub com o instalador e o `latest.yml`. Revise as notas e publique o release — a partir daí os apps instalados oferecem a atualização.
+
 ## Estrutura
 
 ```
@@ -38,6 +51,7 @@ src/
   main/main.js     janela + handlers IPC
   main/store.js    persistência e criptografia das contas
   main/s3.js       operações S3 (AWS SDK v3) e fila de transferências
+  main/updater.js  atualizações automáticas (electron-updater + GitHub Releases)
   preload.js       ponte segura (window.api)
   renderer/        interface (HTML/CSS/JS sem framework)
   assets/          ícone do app (icon.svg é a fonte; .png/.ico gerados a partir dele)

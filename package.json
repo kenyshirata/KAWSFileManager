@@ -17,7 +17,8 @@
   "private": true,
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win"
+    "dist": "electron-builder --win",
+    "release": "electron-builder --win --publish always"
   },
   "build": {
     "appId": "com.kfilemanager.aws",
@@ -36,12 +37,21 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "kenyshirata",
+        "repo": "KAWSFileManager",
+        "releaseType": "draft"
+      }
+    ]
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1183.0",
     "@aws-sdk/lib-storage": "^3.1183.0",
-    "@aws-sdk/s3-request-presigner": "^3.1183.0"
+    "@aws-sdk/s3-request-presigner": "^3.1183.0",
+    "electron-updater": "^6.8.11"
   },
   "devDependencies": {
     "electron": "^45.5.0",

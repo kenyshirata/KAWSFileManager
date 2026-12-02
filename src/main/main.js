@@ -4,6 +4,7 @@ const path = require('path');
 const store = require('./store');
 const s3 = require('./s3');
 const settings = require('./settings');
+const updater = require('./updater');
 const pkg = require('../../package.json');
 
 // O app se chamava "KFileManager AWS": na primeira execução com o nome novo,
@@ -72,6 +73,7 @@ const send = (channel, payload) => {
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
 };
 s3.setEmitter(send);
+updater.init(send);
 
 // Todas as respostas seguem { ok, data } | { ok: false, error } para que a
 // mensagem de erro chegue limpa ao renderer.
@@ -181,6 +183,13 @@ handle('window:command', (cmd) => {
 // Metadados do "Sobre" vêm do package.json (author, homepage, bugs, license).
 const repoUrl = String(pkg.homepage || '').replace(/\/+$/, '');
 const githubUser = (repoUrl.match(/github\.com\/([^/]+)/) || [])[1] || '';
+
+// Atualizações
+handle('update:status', () => updater.getStatus());
+handle('update:check', () => updater.check());
+handle('update:download', () => updater.download());
+handle('update:install', () => updater.install());
+handle('update:setAuto', (enabled) => updater.setAuto(enabled));
 
 handle('app:info', () => ({
   name: pkg.productName || app.getName(),

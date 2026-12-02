@@ -15,7 +15,7 @@ const THEMES = {
   contrast: { kind: 'dark', bg: '#000000' },
 };
 
-const DEFAULTS = { theme: 'dark' };
+const DEFAULTS = { theme: 'dark', autoUpdate: true };
 let cache = null;
 
 const filePath = () => path.join(app.getPath('userData'), 'settings.json');
@@ -58,4 +58,15 @@ function setTheme(theme) {
   return theme;
 }
 
-module.exports = { get, setTheme, applyNativeTheme, backgroundColor };
+// Preferências simples (booleans etc.). O tema usa setTheme por validar o id.
+function set(patch) {
+  const cur = load();
+  for (const [k, v] of Object.entries(patch)) {
+    if (k === 'theme' || !(k in DEFAULTS) || typeof v !== typeof DEFAULTS[k]) continue;
+    cur[k] = v;
+  }
+  persist();
+  return get();
+}
+
+module.exports = { get, set, setTheme, applyNativeTheme, backgroundColor };

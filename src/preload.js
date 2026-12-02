@@ -37,6 +37,18 @@ contextBridge.exposeInMainWorld('api', {
     setTitleBarColors: (colors) => call('window:titleBarColors', colors),
   },
   appInfo: () => call('app:info'),
+  update: {
+    status: () => call('update:status'),
+    check: () => call('update:check'),
+    download: () => call('update:download'),
+    install: () => call('update:install'),
+    setAuto: (enabled) => call('update:setAuto', enabled),
+    onStatus: (cb) => {
+      const h = (_e, s) => cb(s);
+      ipcRenderer.on('update:status', h);
+      return () => ipcRenderer.removeListener('update:status', h);
+    },
+  },
   openDataFolder: () => call('shell:openDataFolder'),
   openLink: (key) => call('shell:openLink', key),
   pickUpload: (folders) => call('dialog:pickUpload', folders),

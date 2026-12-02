@@ -1242,6 +1242,62 @@ details summary {
   background-clip: padding-box;
 }
 
+/* ------------------------------------------------------------ atualizações */
+.menubar-item.has-update {
+  position: relative;
+}
+
+.menubar-item.has-update::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.update-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 60px;
+}
+
+.update-msg {
+  font-size: 13px;
+}
+
+.update-msg.ok {
+  color: var(--ok);
+}
+
+.update-msg.error {
+  color: var(--danger);
+}
+
+.update-body .hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.update-notes {
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 10px 12px;
+  max-height: 200px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.update-bar {
+  height: 8px;
+}
+
 /* ------------------------------------------------------------ atalhos */
 .shortcuts {
   display: grid;

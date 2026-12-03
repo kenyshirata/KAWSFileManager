@@ -32,6 +32,13 @@
       "output": "dist",
       "buildResources": "build"
     },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true
+    },
     "win": {
       "target": "nsis",
       "icon": "src/assets/icon.ico"
@@ -57,13 +64,13 @@
     ]
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1183.0",
-    "@aws-sdk/lib-storage": "^3.1183.0",
-    "@aws-sdk/s3-request-presigner": "^3.1183.0",
+    "@aws-sdk/client-s3": "^3.1184.0",
+    "@aws-sdk/lib-storage": "^3.1184.0",
+    "@aws-sdk/s3-request-presigner": "^3.1184.0",
     "electron-updater": "^6.8.11"
   },
   "devDependencies": {
-    "electron": "^45.5.0",
+    "electron": "^45.6.0",
     "electron-builder": "^26.18.0"
   }
 }

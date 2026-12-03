@@ -270,9 +270,23 @@ function encodeCopySource(bucket, key) {
   return `${bucket}/${encodeURIComponent(key).replace(/%2F/g, '/')}`;
 }
 
+async function objectExists(c, bucket, key) {
+  try {
+    await c.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+    return true;
+  } catch (err) {
+    if (err.name === 'NotFound' || err.name === 'NoSuchKey' || (err.$metadata && err.$metadata.httpStatusCode === 404)) return false;
+    throw err;
+  }
+}
+
+// Renomear = copiar + excluir o original. Nunca sobrescreve outro objeto.
 async function renameObject(accountId, bucket, key, newKey) {
+  newKey = String(newKey || '');
   if (!newKey || newKey === key) return;
+  if (newKey.endsWith('/') || newKey.split('/').some((s) => !s)) throw new Error(t('Nome inválido: não pode terminar com "/" nem ter "//".'));
   const c = await bucketClient(accountId, bucket);
+  if (await objectExists(c, bucket, newKey)) throw new Error(t('Já existe um objeto com o nome "{name}". Escolha outro nome.', { name: newKey }));
   await c.send(
     new CopyObjectCommand({
       Bucket: bucket,
@@ -412,22 +426,32 @@ function newTransfer(info) {
 
 // Fila única para todas as transferências (no máximo CONCURRENCY ao mesmo
 // tempo). Cada transferência guarda em t.run o próprio trabalho, o que permite
-// parar e iniciar de novo (recomeça do zero).
+// parar e iniciar de novo (recomeça do zero). A promessa de schedule() só se
+// resolve num estado final (concluída, erro, cancelada ou removida): uma
+// transferência parada ainda pode ser retomada, então o resumo espera por ela.
 const waiting = [];
 let active = 0;
+const FINAL = ['done', 'error', 'canceled'];
 
 function schedule(t) {
   return new Promise((resolve) => {
-    waiting.push({ t, resolve });
+    t.settle = resolve;
+    waiting.push(t);
     pump();
   });
 }
 
+function finish(t) {
+  const resolve = t.settle;
+  t.settle = null;
+  if (resolve) resolve();
+}
+
 function pump() {
   while (active < CONCURRENCY && waiting.length) {
-    const { t, resolve } = waiting.shift();
+    const t = waiting.shift();
     if (t.status !== 'queued') {
-      resolve();
+      if (FINAL.includes(t.status)) finish(t);
       continue;
     }
     active++;
@@ -440,7 +464,7 @@ function pump() {
         t.abort = null;
         active--;
         publish(t);
-        resolve();
+        if (t.status !== 'stopped') finish(t);
         pump();
       });
   }
@@ -465,6 +489,7 @@ function cancelTransfer(id) {
   if (t.status !== 'running') {
     t.status = 'canceled';
     publish(t);
+    finish(t);
   }
 }
 
@@ -484,12 +509,21 @@ function startTransfer(id) {
   if (!t || !['stopped', 'error', 'canceled'].includes(t.status)) return;
   Object.assign(t, { status: 'queued', canceled: false, stopped: false, error: null, loaded: 0 });
   publish(t);
-  schedule(t);
+  if (t.settle) {
+    // ainda faz parte de um upload/download em andamento (pode já estar na fila)
+    if (!waiting.includes(t)) waiting.push(t);
+    pump();
+  } else {
+    schedule(t); // retomada de uma que já tinha terminado (erro/cancelada)
+  }
 }
 
 function removeTransfer(id) {
   const t = transfers.get(id);
-  if (t && !['queued', 'running'].includes(t.status)) transfers.delete(id);
+  if (t && !['queued', 'running'].includes(t.status)) {
+    transfers.delete(id);
+    finish(t);
+  }
 }
 
 const summarize = (list) => ({
@@ -578,19 +612,36 @@ async function runUpload(c, bucket, t) {
   }
 }
 
-const INVALID_WIN_CHARS = /[<>:"|?*\u0000-\u001f]/g;
+// Caracteres proibidos em nomes do Windows (inclui as duas barras: a chave já
+// foi quebrada em "/", então qualquer barra que sobrar é parte do nome).
+const INVALID_WIN_CHARS = /[<>:"|?*\\/\u0000-\u001f]/g;
+const RESERVED_WIN_NAMES = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\..*)?$/i;
 
+// Um trecho da chave vira um nome de arquivo/pasta aceito pelo Windows:
+// sem caracteres proibidos, sem pontos/espaços no fim (o Windows os remove e
+// "..  " viraria ".."), sem nomes de dispositivo (CON, NUL...) e não vazio.
+function safeSegment(s) {
+  let name = s.replace(INVALID_WIN_CHARS, '_').replace(/[. ]+$/, '');
+  if (!name || /^\.+$/.test(name)) return null;
+  if (RESERVED_WIN_NAMES.test(name)) name = `_${name}`;
+  return name;
+}
+
+// Caminho local para uma chave, sempre dentro de `dir` (também quando `dir` é
+// a raiz de uma unidade, como E:\).
 function safeJoin(dir, rel) {
-  const parts = rel
-    .split('/')
-    .filter((s) => s && s !== '.' && s !== '..')
-    .map((s) => s.replace(INVALID_WIN_CHARS, '_'));
-  if (!parts.length) throw new Error(t('Caminho inválido.'));
-  const target = path.resolve(dir, ...parts);
+  const parts = String(rel).split('/').map(safeSegment).filter(Boolean);
+  if (!parts.length) parts.push('_');
   const root = path.resolve(dir);
-  if (target !== root && !target.startsWith(root + path.sep)) throw new Error(t('Caminho inválido.'));
+  const target = path.resolve(root, ...parts);
+  const inside = path.relative(root, target);
+  if (!inside || inside === '..' || inside.startsWith(`..${path.sep}`) || path.isAbsolute(inside)) throw new Error(t('Caminho inválido.'));
   return target;
 }
+
+// Caminhos locais criados por downloads: os únicos que "Mostrar na pasta" abre.
+const revealable = new Set();
+const canReveal = (p) => typeof p === 'string' && revealable.has(path.resolve(p));
 
 async function download(accountId, bucket, items, basePrefix, dest) {
   const c = await bucketClient(accountId, bucket);
@@ -610,7 +661,9 @@ async function download(accountId, bucket, items, basePrefix, dest) {
     }
   }
 
+  revealable.add(path.resolve(dest.file || dest.dir));
   const list = jobs.map((j) => {
+    revealable.add(path.resolve(j.file));
     const t = newTransfer({ type: 'download', name: j.key.slice(basePrefix.length) || j.key, bucket, key: j.key, file: j.file });
     t.run = () => runDownload(c, bucket, t);
     return t;
@@ -661,6 +714,8 @@ module.exports = {
   presign,
   upload,
   download,
+  canReveal,
+  safeJoin,
   cancelTransfer,
   stopTransfer,
   startTransfer,

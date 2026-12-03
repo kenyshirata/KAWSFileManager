@@ -1,6 +1,7 @@
-const { app, BrowserWindow, Menu, ipcMain, dialog, clipboard, shell, nativeTheme } = require('electron');
+const { app, BrowserWindow, Menu, ipcMain, dialog, clipboard, shell, nativeTheme, session } = require('electron');
 const fs = require('fs');
 const path = require('path');
+const { pathToFileURL } = require('url');
 const store = require('./store');
 const s3 = require('./s3');
 const settings = require('./settings');
@@ -40,6 +41,22 @@ const pkg = require('../../package.json');
 
 let win = null;
 const TITLEBAR_HEIGHT = 36;
+const INDEX_HTML = path.join(__dirname, '..', 'renderer', 'index.html');
+const INDEX_URL = pathToFileURL(INDEX_HTML).href;
+
+// Só a página do app (o index.html local, no quadro principal) pode chamar o IPC.
+function trustedSender(e) {
+  const frame = e.senderFrame;
+  return !!frame && frame === e.sender.mainFrame && frame.url.split('#')[0] === INDEX_URL;
+}
+
+// Nenhuma página pode abrir janelas, navegar, embutir <webview> ou pedir
+// permissões (câmera, microfone, notificações, localização...).
+app.on('web-contents-created', (_e, contents) => {
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  contents.on('will-navigate', (e) => e.preventDefault());
+  contents.on('will-attach-webview', (e) => e.preventDefault());
+});
 
 function createWindow() {
   win = new BrowserWindow({
@@ -62,9 +79,7 @@ function createWindow() {
       sandbox: true,
     },
   });
-  win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.loadFile(INDEX_HTML);
   win.on('closed', () => {
     win = null;
   });
@@ -79,7 +94,8 @@ updater.init(send);
 // Todas as respostas seguem { ok, data } | { ok: false, error } para que a
 // mensagem de erro chegue limpa ao renderer.
 function handle(channel, fn) {
-  ipcMain.handle(channel, async (_e, ...args) => {
+  ipcMain.handle(channel, async (e, ...args) => {
+    if (!trustedSender(e)) return { ok: false, error: 'Origem não autorizada.' };
     try {
       return { ok: true, data: await fn(...args) };
     } catch (err) {
@@ -150,7 +166,11 @@ handle('dialog:pickUpload', async (folders) => {
 });
 
 handle('clipboard:write', (text) => clipboard.writeText(String(text)));
-handle('shell:showItem', (p) => shell.showItemInFolder(String(p)));
+// Só abre pastas de arquivos baixados pelo app nesta sessão.
+handle('shell:showItem', (p) => {
+  if (!s3.canReveal(p)) throw new Error(t('Caminho inválido.'));
+  shell.showItemInFolder(path.resolve(p));
+});
 handle('transfer:cancel', (id) => s3.cancelTransfer(id));
 handle('transfer:stop', (id) => s3.stopTransfer(id));
 handle('transfer:start', (id) => s3.startTransfer(id));
@@ -158,7 +178,7 @@ handle('transfer:remove', (id) => s3.removeTransfer(id));
 
 // Tema/idioma: leitura síncrona para o renderer aplicar antes do primeiro paint.
 ipcMain.on('settings:getSync', (e) => {
-  e.returnValue = { ...settings.get(), systemLocale: app.getLocale() };
+  e.returnValue = trustedSender(e) ? { ...settings.get(), systemLocale: app.getLocale() } : {};
 });
 handle('settings:setLanguage', (language) => settings.setLanguage(language));
 handle('settings:setTheme', (theme) => {
@@ -234,6 +254,8 @@ if (process.platform === 'win32') app.setAppUserModelId('com.kfilemanager.aws');
 app.whenReady().then(() => {
   // O menu nativo é substituído pela barra de menus do renderer.
   Menu.setApplicationMenu(null);
+  session.defaultSession.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
+  session.defaultSession.setPermissionCheckHandler(() => false);
   settings.applyNativeTheme();
   createWindow();
   app.on('activate', () => {

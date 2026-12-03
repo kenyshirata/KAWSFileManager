@@ -10,6 +10,17 @@ Gerenciador de arquivos para Amazon S3 (e serviços compatíveis) feito em Elect
 
 O instalador não tem assinatura digital, então o Windows SmartScreen pode avisar sobre "editor desconhecido": clique em **Mais informações → Executar assim mesmo**. Depois de instalado, o app se atualiza sozinho a cada nova versão.
 
+## Novidades da 1.0.6
+
+**Filtrar por uma lista de nomes**: o campo **Filtrar nesta pasta…** encontra vários arquivos de uma vez.
+
+- Separe os nomes com `;`, `,` ou `|` (ex.: `notas.txt; dados.csv`), ou cole uma lista com um nome por linha (do Excel ou de um `.txt`). Aparecem só os arquivos e pastas com esses nomes exatos, sem diferenciar maiúsculas e minúsculas.
+- `*` e `?` funcionam como curingas (ex.: `*.csv; foto ?.jpg`). Caminhos e URIs colados (`pasta/arquivo.txt`, `s3://bucket/pasta/arquivo.txt`) usam só o nome do arquivo.
+- A barra de status mostra quantos nomes da lista foram encontrados; se faltar algum, clique no aviso para copiar os que não estão na pasta.
+- Com um termo só, o filtro continua mostrando os nomes que contêm o texto.
+
+Depois de filtrar, `Ctrl+A` seleciona só os arquivos mostrados, para baixar ou excluir esses arquivos de uma vez.
+
 ## Novidades da 1.0.5
 
 Versão de correções e segurança:
@@ -48,7 +59,7 @@ O instalador e o desinstalador ainda estão só em português. Encontrou uma tra
 - **Segurança**: segredos criptografados com Electron `safeStorage` (DPAPI no Windows) em `%APPDATA%\KAWS File Manager\accounts.json`; nunca chegam ao processo de interface. Janela com `contextIsolation` + `sandbox` + CSP restritiva; o processo principal só atende chamadas da própria página do app, nega permissões do navegador (câmera, microfone, notificações…) e bloqueia novas janelas e navegação. Downloads só gravam dentro da pasta escolhida (nomes de objeto são ajustados às regras do Windows). O executável é gerado com os *fuses* do Electron que impedem usá-lo como Node.js e validam a integridade do `app.asar`.
 - **Buckets**: listar, criar, excluir; detecção automática de região.
 - **External buckets**: buckets de outras contas ou sem permissão `s3:ListAllMyBuckets`, com apelido, região e prefixo inicial (aceita `s3://bucket/pasta/` ou ARN).
-- **Arquivos**: navegação por pastas (com carregamento automático de todos os objetos, botão **Parar** e rolagem infinita), botão **Atualizar** (F5), filtro, ordenação, seleção múltipla (Ctrl/Shift), upload de arquivos e pastas (multipart, arrastar e soltar), download (inclusive de pastas inteiras, também direto na raiz de uma unidade), nova pasta, renomear/mover (sem sobrescrever objetos existentes), excluir (recursivo), link temporário (pre-signed URL), copiar S3 URI, propriedades/metadados.
+- **Arquivos**: navegação por pastas (com carregamento automático de todos os objetos, botão **Parar** e rolagem infinita), botão **Atualizar** (F5), filtro (por parte do nome ou por uma lista de nomes, com curingas `*` e `?`), ordenação, seleção múltipla (Ctrl/Shift), upload de arquivos e pastas (multipart, arrastar e soltar), download (inclusive de pastas inteiras, também direto na raiz de uma unidade), nova pasta, renomear/mover (sem sobrescrever objetos existentes), excluir (recursivo), link temporário (pre-signed URL), copiar S3 URI, propriedades/metadados.
 - **Painel inferior** (`Ctrl+J`): tarefas (uploads, downloads e listagens) que podem ser paradas, reiniciadas e canceladas, detalhes do arquivo selecionado (permissões, cabeçalhos, tags, propriedades, pré-visualização, versões) e log de eventos — veja [Painel inferior](#painel-inferior).
 - **Layout ajustável**: arraste a borda da barra lateral, das colunas da lista de arquivos e do painel inferior para mudar o tamanho; duplo clique numa borda volta ao padrão (**Exibir → Restaurar largura das colunas** também). Os tamanhos ficam salvos.
 - **Configurações** (`Ctrl+,`): janela com as seções **Aparência**, **Idioma** e **Atualizações** — veja [Configurações](#configurações).

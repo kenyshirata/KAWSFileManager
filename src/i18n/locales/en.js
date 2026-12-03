@@ -361,4 +361,8 @@
   "Grafite": "Graphite",
   "Papel": "Paper",
   "Alto contraste": "High contrast",
+  "Lista: {found} de {total} nome(s) encontrado(s)": "List: {found} of {total} name(s) found",
+  "Não encontrados (clique para copiar):": "Not found (click to copy):",
+  "Nomes não encontrados copiados.": "Missing names copied.",
+  "Filtra por parte do nome. Para buscar vários arquivos, separe os nomes com ; , | ou cole uma lista (um por linha). Use * e ? como curingas.": "Filters by part of the name. To find several files, separate the names with ; , | or paste a list (one per line). Use * and ? as wildcards.",
 });

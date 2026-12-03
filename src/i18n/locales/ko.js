@@ -361,4 +361,8 @@
   "Grafite": "그래파이트",
   "Papel": "페이퍼",
   "Alto contraste": "고대비",
+  "Lista: {found} de {total} nome(s) encontrado(s)": "목록: {total}개 중 {found}개 이름 찾음",
+  "Não encontrados (clique para copiar):": "찾을 수 없음 (클릭하여 복사):",
+  "Nomes não encontrados copiados.": "찾을 수 없는 이름을 복사했습니다.",
+  "Filtra por parte do nome. Para buscar vários arquivos, separe os nomes com ; , | ou cole uma lista (um por linha). Use * e ? como curingas.": "이름의 일부로 필터링합니다. 여러 파일을 찾으려면 이름을 ; , | 로 구분하거나 목록(한 줄에 하나)을 붙여 넣으세요. * 와 ? 를 와일드카드로 사용할 수 있습니다.",
 });

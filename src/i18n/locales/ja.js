@@ -361,4 +361,8 @@
   "Grafite": "グラファイト",
   "Papel": "ペーパー",
   "Alto contraste": "ハイコントラスト",
+  "Lista: {found} de {total} nome(s) encontrado(s)": "リスト: {total} 件中 {found} 件の名前が見つかりました",
+  "Não encontrados (clique para copiar):": "見つからない名前 (クリックでコピー):",
+  "Nomes não encontrados copiados.": "見つからない名前をコピーしました。",
+  "Filtra por parte do nome. Para buscar vários arquivos, separe os nomes com ; , | ou cole uma lista (um por linha). Use * e ? como curingas.": "名前の一部で絞り込みます。複数のファイルを探すには、名前を ; , | で区切るか、リスト (1 行に 1 つ) を貼り付けます。* と ? はワイルドカードとして使えます。",
 });

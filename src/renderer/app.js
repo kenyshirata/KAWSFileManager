@@ -240,13 +240,56 @@ function collator(baseOnly) {
   return collators.get(id);
 }
 
+// Filtro da lista de arquivos. Um termo só filtra por "contém"; vários termos
+// separados por ; , | ou quebra de linha viram uma lista de nomes exatos.
+// Nos dois casos * e ? funcionam como curingas, sem diferenciar maiúsculas.
+const FILTER_SEP = /[;,|\r\n\t]/;
+
+function globRegex(term) {
+  const src = term.replace(/[.+^${}()[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.');
+  return new RegExp(`^${src}$`, 'i');
+}
+
+let filterCache = null;
+function parseFilter(text) {
+  if (filterCache && filterCache.text === text) return filterCache.value;
+  const isList = FILTER_SEP.test(text);
+  const terms = [...new Set(text.split(FILTER_SEP)
+    // aceita caminhos e URIs colados (pasta/arquivo.txt, s3://bucket/x/): usa o último nome
+    .map((s) => s.trim().replace(/\/+$/, '').split('/').pop().trim().toLowerCase())
+    .filter(Boolean))];
+  let value = null;
+  if (terms.length) {
+    const tests = terms.map((term) => {
+      if (/[*?]/.test(term)) {
+        const re = globRegex(isList ? term : `*${term}*`);
+        return { term, glob: true, test: (name) => re.test(name) };
+      }
+      return { term, glob: false, test: isList ? (name) => name === term : (name) => name.includes(term) };
+    });
+    value = { isList, tests, match: (name) => tests.some((x) => x.test(name.toLowerCase())) };
+  }
+  filterCache = { text, value };
+  return value;
+}
+
+// Para a barra de status: quantos nomes da lista foram encontrados e quais faltam.
+function filterListResult() {
+  const f = parseFilter(state.filter);
+  if (!f || !f.isList) return null;
+  const names = new Set([...state.folders, ...state.files].map((x) => x.name.toLowerCase()));
+  const exact = f.tests.filter((x) => !x.glob);
+  const missing = exact.filter((x) => !names.has(x.term)).map((x) => x.term);
+  return { total: exact.length, found: exact.length - missing.length, missing };
+}
+
 function computeRows() {
-  const f = state.filter.toLowerCase();
+  const f = parseFilter(state.filter);
   const folders = state.folders
-    .filter((x) => !f || x.name.toLowerCase().includes(f))
+    .filter((x) => !f || f.match(x.name))
     .map((x) => ({ type: 'folder', key: x.prefix, name: x.name }));
   const files = state.files
-    .filter((x) => !f || x.name.toLowerCase().includes(f))
+    .filter((x) => !f || f.match(x.name))
     .map((x) => ({ type: 'file', ...x }));
   const { key, dir } = state.sort;
   // Collator reaproveitado: localeCompare com locale cria um a cada chamada.
@@ -1038,6 +1081,19 @@ function updateChrome() {
   if (hasBucket) {
     const total = state.files.reduce((s, f) => s + f.size, 0);
     sb.append(el('span', {}, `${t('{folders} pasta(s), {files} arquivo(s)', { folders: formatNum(state.folders.length), files: formatNum(state.files.length) })} · ${formatSize(total)}${state.nextToken ? ` ${t('(parcial — role até o fim para carregar mais)')}` : ''}`));
+    const fl = filterListResult();
+    if (fl && fl.total) {
+      const label = t('Lista: {found} de {total} nome(s) encontrado(s)', { found: formatNum(fl.found), total: formatNum(fl.total) });
+      if (fl.missing.length) {
+        sb.append(el('span', {
+          class: 'sb-link warn',
+          title: `${t('Não encontrados (clique para copiar):')}\n${fl.missing.join('\n')}`,
+          onClick: () => copyText(fl.missing.join('\n'), t('Nomes não encontrados copiados.')),
+        }, label));
+      } else {
+        sb.append(el('span', {}, label));
+      }
+    }
     if (sel.length) {
       const selSize = sel.reduce((s, r) => s + (r.size || 0), 0);
       sb.append(el('span', {}, `${t('{n} selecionado(s)', { n: formatNum(sel.length) })}${selSize ? ` · ${formatSize(selSize)}` : ''}`));
@@ -1789,6 +1845,17 @@ function init() {
   $('#object-filter').addEventListener('input', (e) => {
     state.filter = e.target.value;
     renderObjects();
+  });
+  // Campo de uma linha descarta quebras de linha ao colar: uma lista copiada do
+  // Excel ou de um .txt viraria um nome só. Troca as quebras por "; ".
+  $('#object-filter').addEventListener('paste', (e) => {
+    const text = e.clipboardData.getData('text/plain');
+    if (!/[\r\n]/.test(text)) return;
+    e.preventDefault();
+    const joined = text.split(/\r?\n|\r/).map((s) => s.trim()).filter(Boolean).join('; ');
+    const input = e.target;
+    input.setRangeText(joined, input.selectionStart, input.selectionEnd, 'end');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
   });
 
   document.querySelectorAll('#actions [data-action]').forEach((b) =>

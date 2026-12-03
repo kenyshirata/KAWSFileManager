@@ -361,4 +361,8 @@
   "Grafite": "石墨",
   "Papel": "纸张",
   "Alto contraste": "高对比度",
+  "Lista: {found} de {total} nome(s) encontrado(s)": "列表：已找到 {found}/{total} 个名称",
+  "Não encontrados (clique para copiar):": "未找到（点击复制）：",
+  "Nomes não encontrados copiados.": "已复制未找到的名称。",
+  "Filtra por parte do nome. Para buscar vários arquivos, separe os nomes com ; , | ou cole uma lista (um por linha). Use * e ? como curingas.": "按名称的一部分筛选。要查找多个文件，请用 ; , | 分隔名称，或粘贴一个列表（每行一个）。可使用 * 和 ? 作为通配符。",
 });

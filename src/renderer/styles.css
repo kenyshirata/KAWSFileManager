@@ -1095,6 +1095,14 @@ table.objects {
   display: flex;
   gap: 16px;
 }
+.statusbar .sb-link {
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+}
+.statusbar .sb-link.warn {
+  color: var(--danger);
+}
 
 /* ------------------------------------------------------------ painel inferior */
 .panel-splitter {

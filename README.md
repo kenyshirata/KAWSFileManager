@@ -10,6 +10,12 @@ Gerenciador de arquivos para Amazon S3 (e serviços compatíveis) feito em Elect
 
 O instalador não tem assinatura digital, então o Windows SmartScreen pode avisar sobre "editor desconhecido": clique em **Mais informações → Executar assim mesmo**. Depois de instalado, o app se atualiza sozinho a cada nova versão.
 
+## Novidades da 1.0.7
+
+**Atualizações sem o assistente de instalação**: ao clicar em **Reiniciar e instalar**, o app fecha, instala a nova versão sem as telas do instalador (nada de "Avançar") e abre de novo sozinho, já atualizado. A instalação fica na mesma pasta, e contas e preferências são mantidas.
+
+Vale a partir da 1.0.7: quem atualiza da 1.0.6 ainda vê o instalador uma última vez.
+
 ## Novidades da 1.0.6
 
 **Filtrar por uma lista de nomes**: o campo **Filtrar nesta pasta…** encontra vários arquivos de uma vez.
@@ -65,7 +71,7 @@ O instalador e o desinstalador ainda estão só em português. Encontrou uma tra
 - **Configurações** (`Ctrl+,`): janela com as seções **Aparência**, **Idioma** e **Atualizações** — veja [Configurações](#configurações).
 - **Temas**: Escuro (padrão, com os azuis do ícone), Sistema (segue o Windows), Claro, Meia-noite, Grafite, Papel e Alto contraste — em **Configurações → Aparência** ou no botão "Tema" no rodapé da barra lateral. A escolha fica salva em `%APPDATA%\KAWS File Manager\settings.json`.
 - **Idiomas**: 9 idiomas, seguindo o Windows por padrão e com troca na hora — veja [Idiomas](#idiomas).
-- **Atualizações**: o app instalado verifica novas versões nas [Releases do GitHub](https://github.com/kenyshirata/KAWSFileManager/releases) ao abrir e a cada 6 horas (desligável em **Configurações → Atualizações**, que também mostra a versão atual), ou manualmente em **Ajuda → Verificar atualizações**. O download só começa com sua confirmação; depois é só "Reiniciar e instalar".
+- **Atualizações**: o app instalado verifica novas versões nas [Releases do GitHub](https://github.com/kenyshirata/KAWSFileManager/releases) ao abrir e a cada 6 horas (desligável em **Configurações → Atualizações**, que também mostra a versão atual), ou manualmente em **Ajuda → Verificar atualizações**. O download só começa com sua confirmação; depois é só "Reiniciar e instalar": a nova versão é instalada sem as telas do instalador e o app reabre sozinho.
 - **Barra de título própria**: menus Arquivo, Editar, Exibir, Conta, Configurações e Ajuda à esquerda; ícone e nome do app centralizados; botões nativos de janela recoloridos conforme o tema.
 
 Atalhos principais: `F5` atualizar · `Backspace` subir · `Enter` abrir/baixar · `F2` renomear · `Delete` excluir · `Ctrl+A` selecionar tudo · `Ctrl+U` enviar arquivos · `Ctrl+D` download · `Ctrl+F` filtrar · `Ctrl+B` barra lateral · `Ctrl+J` painel inferior · `Ctrl+,` configurações · `Alt`/`F10` abrir menus. Lista completa em **Ajuda → Atalhos de teclado** (`Ctrl+/`).

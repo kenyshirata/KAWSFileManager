@@ -1,7 +1,7 @@
 {
   "name": "kaws-file-manager",
   "productName": "KAWS File Manager",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "description": "Gerenciador de arquivos Amazon S3 (e compatíveis) em Electron",
   "author": "Keny Shirata Jolondek",
   "license": "MIT",

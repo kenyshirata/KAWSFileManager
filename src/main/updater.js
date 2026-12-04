@@ -99,8 +99,9 @@ async function download() {
 
 function install() {
   if (!autoUpdater || status.state !== 'downloaded') return;
-  // isSilent=false mostra o instalador; isForceRunAfter=true reabre o app.
-  setImmediate(() => autoUpdater.quitAndInstall(false, true));
+  // isSilent=true instala sem as telas do instalador (mesma pasta da instalação
+  // atual, dados preservados); isForceRunAfter=true reabre o app ao terminar.
+  setImmediate(() => autoUpdater.quitAndInstall(true, true));
 }
 
 function setAuto(enabled) {
